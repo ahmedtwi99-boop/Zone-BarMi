@@ -34,7 +34,7 @@ function mount(app) {
   const decodeJobs = () => { try { return require('../decode')._internal.jobs; } catch (_) { return new Map(); } };
 
   const auth = (req, res, next) => {
-    if (!L.API_KEY || req.headers['x-api-key'] !== L.API_KEY) return res.status(401).json({ error: 'مفتاح API غير صحيح أو مفقود' });
+    if (!L.API_KEY || !(req.zbAuthed || require('../security').safeEqual(String(req.headers['x-api-key'] || ''), L.API_KEY))) return res.status(401).json({ error: 'مفتاح API غير صحيح أو مفقود' });
     next();
   };
   const jobUrl = (j) => (j.baseDir || '') + (j.masterName || '') + (j.masterQuery || '');
