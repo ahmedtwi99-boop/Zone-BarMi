@@ -45,6 +45,7 @@ ExecStart=/bin/bash $ROOT/vps/run.sh
 Restart=always
 RestartSec=5
 KillMode=control-group
+UMask=0077
 StandardOutput=append:$ROOT/logs/run.log
 StandardError=append:$ROOT/logs/run.log
 
@@ -55,6 +56,7 @@ mkdir -p logs
 systemctl daemon-reload
 systemctl enable zone-barmi
 systemctl restart zone-barmi
+bash vps/harden.sh || true
 echo
 echo "✅ تم. الحالة:  systemctl status zone-barmi"
 echo "   السجل:       tail -f $ROOT/logs/run.log"

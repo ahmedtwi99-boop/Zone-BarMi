@@ -51,7 +51,7 @@ start_server() {
   # الوضع التلقائي (auto/preload.js) هو اللي يفعّل الروابط الثابتة (/api/p و /api/pointer/set)؛ بدون تجديد (AUTO_MAX_CHAIN=0)
   local NODE_ARGS=(server.js)
   [ -f auto/preload.js ] && NODE_ARGS=(-r ./auto/preload.js server.js)
-  env AUTO_REPO="$REPO" AUTO_REF="$BRANCH" AUTO_CHAIN=0 AUTO_MAX_CHAIN=0 "${EXTRA_ENV[@]}" node "${NODE_ARGS[@]}" >> logs/server.log 2>&1 &
+  env BIND_HOST=127.0.0.1 AUTO_REPO="$REPO" AUTO_REF="$BRANCH" AUTO_CHAIN=0 AUTO_MAX_CHAIN=0 "${EXTRA_ENV[@]}" node "${NODE_ARGS[@]}" >> logs/server.log 2>&1 &
   SERVER_PID=$!
   log "السيرفر شغّال (pid $SERVER_PID)"
 }
@@ -78,7 +78,7 @@ register_tunnel() {
   if [ -z "$API_KEY" ]; then log "⚠️ ما فيه API_KEY في .env — الروابط الثابتة ما تشتغل"; return 1; fi
   for i in 1 2 3 4 5 6; do
     code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/api/auto/tunnel" \
-      -H "x-api-key: $API_KEY" -H 'content-type: application/json' -d "{\"url\":\"$url\"}")"
+      -H @<(printf 'x-api-key: %s\n' "$API_KEY") -H 'content-type: application/json' -d "{\"url\":\"$url\"}")"
     if [ "$code" = 200 ]; then log "✅ الروابط الثابتة تشتغل على هذا النفق"; return 0; fi
     sleep 3
   done
@@ -93,13 +93,18 @@ publish() {
     log "⚠️ تخطي رفع الرابط لـ GitHub (ناقص GH_REPO أو GH_PUSH_TOKEN، أو المجلد مو git)"; return 1
   fi
   git config user.name "zone-barmi-vps"; git config user.email "vps@users.noreply.github.com"
-  git remote set-url origin "https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+  # التوكن ما يتخزن في .git/config: يمر عبر سكربت مؤقت يُحذف بعد الدفع
+  local AP; AP="$(mktemp)"; chmod 700 "$AP"
+  printf '#!/bin/sh\ncase "$1" in *sername*) echo x-access-token;; *) echo "$GH_TOKEN_TMP";; esac\n' > "$AP"
+  git remote set-url origin "https://github.com/${REPO}.git"
+  export GIT_ASKPASS="$AP" GH_TOKEN_TMP="$TOKEN" GIT_TERMINAL_PROMPT=0
   git add docs/current-stream.json
   git commit -q -m "تحديث رابط السيرفر [skip ci]" 2>/dev/null || true
   for i in 1 2 3 4 5; do
-    if git pull --rebase --autostash -q origin "$BRANCH" 2>/dev/null && git push -q origin "HEAD:$BRANCH" 2>/dev/null; then log "✅ نُشر رابط اللوحة"; return 0; fi
+    if git pull --rebase --autostash -q origin "$BRANCH" 2>/dev/null && git push -q origin "HEAD:$BRANCH" 2>/dev/null; then log "✅ نُشر رابط اللوحة"; rm -f "$AP"; unset GIT_ASKPASS GH_TOKEN_TMP; return 0; fi
     sleep 4
   done
+  rm -f "$AP"; unset GIT_ASKPASS GH_TOKEN_TMP
   log "❌ فشل رفع الرابط لـ GitHub"; return 1
 }
 
@@ -115,7 +120,7 @@ sleep 5
 start_tunnel
 if [ -n "$URL" ]; then register_tunnel "$URL"; publish "$URL" || notify "⚠️ السيرفر شغّال لكن ما قدرت أحدّث رابط اللوحة على GitHub. شوف logs/run.log"; announce; fi
 
-BAD=0; TICK=0
+BAD=0; TICK=0; MISMATCH=0
 while true; do
   sleep 20
   TICK=$((TICK + 1))
@@ -130,6 +135,17 @@ while true; do
   if [ "$RESTART_TUNNEL" -eq 1 ]; then
     start_tunnel
     if [ -n "$URL" ]; then register_tunnel "$URL"; publish "$URL"; notify "🔁 تغيّر رابط النفق وتم تحديث اللوحة تلقائيًا."; fi
+  fi
+  # كاشف العبث: كل ~10 دقايق نتأكد أن رابط اللوحة على GitHub هو رابطنا الحقيقي، وإلا ننبّه ونصلحه
+  if [ $((TICK % 30)) -eq 15 ] && [ -n "$URL" ] && [ -n "$REPO" ]; then
+    PUB="$(curl -s -m 15 "https://raw.githubusercontent.com/${REPO}/${BRANCH}/docs/current-stream.json?t=$(date +%s)" | grep -o 'https://[^"]*' | head -n1)"
+    if [ -n "$PUB" ] && [ "$PUB" != "$URL" ]; then MISMATCH=$((MISMATCH + 1)); else MISMATCH=0; fi
+    if [ "$MISMATCH" -ge 2 ]; then
+      MISMATCH=0
+      log "🚨 رابط اللوحة على GitHub تغيّر ($PUB) — أعيد نشر الصحيح"
+      notify "🚨 تنبيه أمني: ملف رابط اللوحة على GitHub تغيّر لعنوان غريب ($PUB). أعدت نشر الرابط الصحيح. غيّر GH_PUSH_TOKEN وراجع سجل الدخول في GitHub."
+      publish "$URL"
+    fi
   fi
   # تنظيف دوري: ملفات مؤقتة قديمة (أكثر من يومين) عشان القرص ما يمتلي
   if [ $((TICK % 180)) -eq 0 ]; then
