@@ -525,13 +525,10 @@ function countBusyRecordings() {
   return n + mediaJobs.busyCount();
 }
 
-function requireApiKey(req, res, next) {
-  const provided = req.headers['x-api-key'];
-  if (!API_KEY || provided !== API_KEY) {
-    return res.status(401).json({ error: 'مفتاح API غير صحيح أو مفقود' });
-  }
-  next();
-}
+// الحماية المركزية (security.js): مقارنة آمنة + حظر المخمّنين + توقيع مؤقت + SSRF + قفل /internal
+const security = require('./security').create({ apiKey: API_KEY || '', notify: (t) => notifyTelegram(t), port: PORT });
+const requireApiKey = security.requireApiKey;
+security.checkKeyStrength();
 
 // نمط آمن لاسم القناة/البث (يمنع أي محاولة اختراق مسار مجلدات عن طريق الاسم، زي ../)
 const SAFE_SLOT_NAME = /^[a-zA-Z0-9_-]{1,40}$/;
@@ -1507,8 +1504,11 @@ function runFfmpegSplitChunk(inputPath, outputPath, startSec, durationSec) {
 // ==================== تطبيق Express ====================// ==================== تطبيق Express ====================
 
 const app = express();
+security.install(app);
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
+// فحص الروابط (يمنع توجيه السيرفر لشبكات داخلية) — بعد التحقق من المفتاح فقط
+app.use('/api', (req, res, next) => (req.zbAuthed ? security.urlGuardMw(req, res, next) : next()));
 // قياس سرعة جلب المصدر في التمرير (relay.js يرسل لكل طلب وقت وصول رد المصدر) — آخر 300 طلب بالذاكرة فقط
 const relayStats = [];
 globalThis.__relayStat = (e) => { relayStats.push(e); if (relayStats.length > 300) relayStats.shift(); };
@@ -1790,7 +1790,7 @@ app.get('/api/live/status', requireApiKey, (req, res) => {
 });
 
 // بدء بث مباشر مستمر لنادي (يقرأ المصدر مرة وحدة، يحط اللوقو إن وجد)
-app.post('/api/live/start', requireApiKey, logoUpload.single('logo'), requireValidClub, async (req, res) => {
+app.post('/api/live/start', requireApiKey, logoUpload.single('logo'), security.urlGuardMw, requireValidClub, async (req, res) => {
   const { url, logoX, logoY, logoW, logoH, videoWidth, videoHeight } = req.body;
   const okruUrlRaw = (req.body.okruUrl || '').trim();
   // رابط MPD (أو المستخدم فحصه واختار مسارات): المفاتيح تجي بصيغة kid:key وتُعالج بجلسة MPD تحت
@@ -2110,7 +2110,7 @@ app.post('/api/live/recording/stop', requireApiKey, requireValidClub, async (req
 });
 
 // بدء تسجيل جديد (فوري أو مجدول)
-app.post('/api/record/start', requireApiKey, logoUpload.single('logo'), requireValidClub, (req, res) => {
+app.post('/api/record/start', requireApiKey, logoUpload.single('logo'), security.urlGuardMw, requireValidClub, (req, res) => {
   const { url, matchName, startAt, stopAt, logoX, logoY, logoW, logoH, videoWidth, videoHeight } = req.body;
   const decryptionKey = cleanClearKey(req.body.decryptionKey);
 
@@ -2716,6 +2716,8 @@ if (!RECORDER_MODE) {
   if (TG_TOKEN && TG_CHAT_ID) setTimeout(() => sendRecorderMenu('🎛 أزرار التسجيل (أو اكتب /menu)'), 20000).unref();
 }
 
-app.listen(PORT, () => {
+app.use(security.errorMw);
+
+app.listen(PORT, process.env.BIND_HOST || undefined, () => {
   console.log(`✅ Stream Recorder شغال على المنفذ ${PORT}`);
 });
