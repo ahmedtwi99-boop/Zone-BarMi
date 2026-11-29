@@ -114,7 +114,7 @@ async function preparePackage(file, dir) {
 }
 
 const app = express();
-app.use(cors({ origin: true, allowedHeaders: ['x-api-key', 'content-type'] }));
+app.use(cors({ origin: true, allowedHeaders: ['x-api-key', 'content-type', 'x-zb-ts', 'x-zb-nonce', 'x-zb-sig'] }));
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // ===== ريلاي داخل App Lab =====
@@ -125,8 +125,13 @@ globalThis.__relayUps = globalThis.__relayUps || new Map();
 globalThis.__relayUpsOrigin = globalThis.__relayUpsOrigin || new Map();
 try { require('../relay-bridge').mount(app); } catch (e) { console.error('[lab] الريلاي ما اشتغل:', e && e.message); }
 const probe = (() => { try { return require('../probe-lib'); } catch (e) { console.error('[lab] probe-lib:', e && e.message); return null; } })();
+// حماية: مقارنة آمنة + توقيع مؤقت + حظر المخمّنين (نفس security.js)
+const __sec = require('../security').create({ apiKey: KEY, port: 3100, logDir: require('path').join(__dirname, '..', 'logs') });
+app.disable('x-powered-by');
+app.use(__sec.headersMw);
+app.use(__sec.authMw);
 app.use('/api', (req, res, next) => {
-  if (KEY && req.headers['x-api-key'] === KEY) return next();
+  if (KEY && req.zbAuthed) return next();
   res.status(401).json({ error: 'مفتاح الـ API غير صحيح.' });
 });
 
