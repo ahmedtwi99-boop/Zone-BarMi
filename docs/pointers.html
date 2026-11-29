@@ -2,6 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>الروابط الثابتة (الوضع التلقائي)</title>
 <style>
@@ -39,10 +42,32 @@ async function panelUrl(){
   if(!r.ok) throw new Error('الأكشن مو شغّال');
   return (await r.json()).panelUrl;
 }
+
+// ---- حماية الاتصال: قائمة مضيفين مسموحة + توقيع الطلب (المفتاح ما يغادر المتصفح أبدًا) ----
+function zbHostOk(u){
+  try{
+    const x = new URL(u);
+    if (x.protocol !== 'https:') return false;
+    const h = x.hostname.toLowerCase();
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.trycloudflare\.com$/.test(h) || /^zone-barmi\.[a-z0-9-]+\.workers\.dev$/.test(h);
+  }catch(_){ return false; }
+}
+async function zbSignedFetch(base, path, opts, key){
+  if (!zbHostOk(base)) throw new Error('عنوان السيرفر غير موثوق — ما أرسل له شي. (تأكد من ملف current-stream.json)');
+  const ts = String(Date.now());
+  const nb = new Uint8Array(16); crypto.getRandomValues(nb);
+  const nonce = Array.from(nb, b => b.toString(16).padStart(2,'0')).join('');
+  const pathname = String(path).split('?')[0];
+  const method = String((opts && opts.method) || 'GET').toUpperCase();
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name:'HMAC', hash:'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(ts + '\n' + nonce + '\n' + method + '\n' + pathname));
+  const sigHex = Array.from(new Uint8Array(sig), b => b.toString(16).padStart(2,'0')).join('');
+  return fetch(base + path, { ...(opts||{}), headers: { 'x-zb-ts': ts, 'x-zb-nonce': nonce, 'x-zb-sig': sigHex, ...((opts && opts.headers) || {}) }, referrerPolicy: 'no-referrer' });
+}
 async function call(path,opt={}){
   const key=$('key').value.trim(); if(!key) throw new Error('حط مفتاح الـ API أول');
   const base=await panelUrl();
-  const res=await fetch(base+path,{...opt,headers:{'x-api-key':key,'content-type':'application/json',...(opt.headers||{})}});
+  const res=await zbSignedFetch(base,path,{...opt,headers:{'content-type':'application/json',...(opt.headers||{})}},key);
   const data=await res.json().catch(()=>({}));
   if(!res.ok) throw new Error(data.error||('خطأ '+res.status));
   return data;
