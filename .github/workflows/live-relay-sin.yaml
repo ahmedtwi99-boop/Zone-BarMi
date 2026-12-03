@@ -154,5 +154,23 @@ jobs:
             sleep 2
           done
 
+      - name: Publish sin pointer (نشر رابط النفق للوحة)
+        env:
+          API_KEY: ${{ secrets.API_KEY }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          fail() {
+            curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" -d chat_id="${TG_CHAT}" --data-urlencode "text=❌ سين: $1" >/dev/null || true
+            echo "::error::$1"; exit 1
+          }
+          [ -n "$TUNNEL_URL" ] || fail "ما انفتح النفق"
+          post() { curl -sS -m 150 -X POST "http://127.0.0.1:3000$1" -H "x-api-key: $API_KEY" -H 'content-type: application/json' -d "$2"; }
+          R=$(post /api/auto/tunnel "{\"url\":\"$TUNNEL_URL\"}") || fail "السيرفر ما رد"
+          echo "$R" | grep -q '"ok":true' || fail "ما تسجل النفق: $R"
+          R=$(post /api/auto/publish '{"panel":true,"reason":"سين"}') || fail "السيرفر ما رد وقت النشر"
+          echo "$R" | grep -q '"ok":true' || fail "فشل نشر sin-stream.json: $R"
+          curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" -d chat_id="${TG_CHAT}" --data-urlencode "text=✅ سين جاهز. حدّث اللوحة بعد دقيقة تقريباً." >/dev/null || true
+
       - name: Keep session alive + renew
         run: node auto/keepalive.js
