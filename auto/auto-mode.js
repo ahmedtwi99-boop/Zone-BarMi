@@ -88,7 +88,7 @@ function mount(app) {
       else files.push({ path: rel, content: JSON.stringify({ name, url: st.tunnel + p.path, updatedAt: new Date().toISOString(), chain: L.CHAIN }, null, 2) + '\n' });
       names.push(name);
     }
-    if (panel) files.push({ path: 'docs/current-stream.json', content: JSON.stringify({ panelUrl: st.tunnel, startedAt: new Date().toISOString(), mode: 'auto', chain: L.CHAIN }, null, 2) + '\n' });
+    if (panel) files.push({ path: process.env.SIN_TAB === 'true' ? 'docs/sin-stream.json' : 'docs/current-stream.json', content: JSON.stringify({ panelUrl: st.tunnel, startedAt: new Date().toISOString(), mode: 'auto', chain: L.CHAIN }, null, 2) + '\n' });
     if (!files.length) return { ok: true, changed: false, names };
     const r = await L.gitPublish(files, `تحديث الروابط الثابتة${reason ? ' — ' + reason : ''} [skip ci]`);
     if (r.ok) st.published = true;
