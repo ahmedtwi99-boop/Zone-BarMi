@@ -463,7 +463,10 @@
 
 <!-- ===================== تبويب: تمرير رابط ===================== -->
 <div class="panel" id="panel-relay">
-  <div class="tabs" style="margin:0 0 14px"><div class="tab active" data-sub="normal" onclick="relaySub('normal')">العادي</div><div class="tab" data-sub="sin" onclick="relaySub('sin')">سين</div></div>
+  <div class="subtabs">
+    <div class="subtab on" data-sub="normal" onclick="relaySub('normal')">🔗 تمرير عادي</div>
+    <div class="subtab" data-sub="sin" onclick="relaySub('sin')">🔗 تمرير سين</div>
+  </div>
 <div id="relaySubNormal">
   <div class="card">
     <h3><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg> تمرير رابط عبر دومينك</h3>
@@ -706,7 +709,7 @@ slotInput.value = localStorage.getItem('zbm_slot') || '';
 function onSlotChange(){ localStorage.setItem('zbm_slot', slotInput.value.trim()); }
 
 function relaySub(name){
-  document.querySelectorAll('#panel-relay [data-sub]').forEach(t => t.classList.toggle('active', t.dataset.sub === name));
+  document.querySelectorAll('#panel-relay .subtab').forEach(t => t.classList.toggle('on', t.dataset.sub === name));
   document.getElementById('relaySubNormal').style.display = name === 'normal' ? '' : 'none';
   document.getElementById('relaySubSin').style.display = name === 'sin' ? '' : 'none';
 }
