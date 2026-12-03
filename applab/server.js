@@ -8,6 +8,7 @@ const { execFile, spawn } = require('child_process');
 const KEY = process.env.API_KEY || '';
 const VNCPASS = process.env.VNCPASS || '';
 const desk = require('./desktop');
+const deskInput = require('./input');
 const SDK = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '/usr/local/lib/android/sdk';
 const ADB = process.env.ADB || path.join(SDK, 'platform-tools', 'adb');
 const L = '/tmp/lab';
@@ -115,7 +116,7 @@ async function preparePackage(file, dir) {
 }
 
 const app = express();
-app.use(cors({ origin: true, allowedHeaders: ['x-api-key', 'content-type', 'x-zb-ts', 'x-zb-nonce', 'x-zb-sig'] }));
+app.use(cors({ origin: true, maxAge: 600, allowedHeaders: ['x-api-key', 'content-type', 'x-zb-ts', 'x-zb-nonce', 'x-zb-sig'] }));
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 // ===== ريلاي داخل App Lab =====
@@ -285,6 +286,11 @@ app.get('/api/lab/pass/check', async (req, res) => {
   const name = String(req.query.name || 'lab1').toLowerCase();
   if (!passMeta[name]) return res.status(404).json({ error: 'ما فيه رابط ممرر بهذا الاسم' });
   try { res.json({ ok: true, name, check: await passCheck(name) }); } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
+});
+
+app.post('/api/lab/desk/input', express.json(), async (req, res) => {
+  try { await deskInput(req.body || {}); res.json({ ok: true }); }
+  catch (e) { res.status(400).json({ error: String(e.message || e) }); }
 });
 
 app.get('/api/lab/flows', (req, res) => {
