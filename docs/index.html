@@ -386,7 +386,12 @@
 
 <!-- ===================== تبويب: جهاز التطبيقات ===================== -->
 <div class="panel" id="panel-lab">
-  <div class="card">
+  <div class="subtabs">
+    <div class="subtab on" data-sub="app" onclick="labSub('app')">📱 التطبيقات والمواقع</div>
+    <div class="subtab" data-sub="desk" onclick="labSub('desk')">🖥️ متصفح حاسوب</div>
+  </div>
+
+  <div class="card rsub rsub-labapp on">
     <div class="card-head">
       <h3>جهاز التطبيقات</h3>
       <button class="ghost small" onclick="labRefresh()">تحديث</button>
@@ -398,7 +403,7 @@
     <div id="labMsg" class="hint"></div>
   </div>
 
-  <div class="card">
+  <div class="card rsub rsub-labapp on">
     <div class="card-head"><h3>فتح موقع (بدل تطبيق)</h3></div>
     <div class="hint" style="line-height:1.9">الصق رابط <b>صفحة المباراة</b> في الموقع (مو رابط الـ master). الجهاز يفتحها بمتصفحه من آي بي الأكشن، ويرصد رابط البث مع هيدرزه الحقيقية، فيصير التوكن مربوط بآي بي الأكشن. لو الصفحة تحتاج ضغطة تشغيل، افتح الشاشة من تحت واضغط.</div>
     <label class="f">رابط صفحة الموقع</label>
@@ -406,7 +411,27 @@
     <label class="chk"><input type="checkbox" id="labSiteClear" checked>امسح القائمة قبل الفتح</label>
     <button onclick="labOpenSite(this)" style="margin-top:12px">افتح في الجهاز وارصد الرابط</button>
     <div id="labSiteMsg" class="hint"></div>
-    <label class="f" style="margin-top:12px">اسم الرابط الممرر (إنجليزي)</label>
+  </div>
+
+  <div class="card rsub rsub-labdesk">
+    <div class="card-head"><h3>🖥️ متصفح حاسوب</h3></div>
+    <div class="hint" style="line-height:1.9">للمواقع اللي ما تفتح إلا على الحاسوب. الجهاز يفتح الرابط بكروم بهوية <b>حاسوب</b> (ويندوز/ماك/لينكس) بدل الجوال، ويرصد رابط البث مثل وضع المواقع العادي. أول مرة أو عند تغيير النظام يعيد تشغيل كروم تلقائيًا.</div>
+    <label class="f">رابط صفحة الموقع</label>
+    <input id="labDeskUrl" dir="ltr" placeholder="https://...">
+    <label class="f">نظام الحاسوب</label>
+    <select id="labDeskUa">
+      <option value="win">Windows — Chrome</option>
+      <option value="mac">Mac — Chrome</option>
+      <option value="linux">Linux — Chrome</option>
+    </select>
+    <label class="chk"><input type="checkbox" id="labDeskClear" checked>امسح القائمة قبل الفتح</label>
+    <button onclick="labOpenDesk(this)" style="margin-top:12px">افتح كحاسوب وارصد الرابط</button>
+    <div id="labDeskMsg" class="hint"></div>
+    <div class="hint" style="line-height:1.9">لو الصفحة تحتاج ضغطة تشغيل، افتح الشاشة من تحت واضغط. وبعد ما يطلع الرابط في "الروابط المرصودة" استخدم <b>مرّر من الجهاز</b>.</div>
+  </div>
+
+  <div class="card">
+    <label class="f">اسم الرابط الممرر (إنجليزي)</label>
     <input id="labPassName" dir="ltr" value="lab1">
     <div class="hint" style="line-height:1.9">بعد ما يطلع رابط البث تحت، اضغط <b>مرّر من الجهاز</b> عليه: يمرره من نفس جهاز الأكشن اللي التقطه (نفس الآي بي)، ويفحصه ويقول لك بث حقيقي ولا شاشة ثابتة.</div>
     <div id="labPassOut" class="hint" style="white-space:pre-wrap;line-height:1.9" dir="auto"></div>
@@ -1904,6 +1929,26 @@ async function labOpenSite(btn){
       msg.textContent = 'جاري الفتح في الجهاز...';
       const { data } = await labCall('/api/lab/open-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, clear: document.getElementById('labSiteClear').checked }) });
       msg.textContent = '✅ انفتح بمتصفح ' + data.browser + '. انتظر الصفحة تحمّل (وإذا تحتاج ضغطة تشغيل اضغطها من الشاشة)، والرابط يطلع تحت في "الروابط المرصودة" تلقائيًا.';
+      document.getElementById('labKind').value = 'stream';
+      const au = document.getElementById('labAuto'); if (!au.checked){ au.checked = true; labAutoToggle(); }
+      setTimeout(labFlows, 4000);
+    }catch(e){ msg.textContent = e.message; }
+  });
+}
+function labSub(name){
+  document.querySelectorAll('#panel-lab .subtab').forEach(t => t.classList.toggle('on', t.dataset.sub === name));
+  document.querySelectorAll('#panel-lab .rsub').forEach(c => c.classList.toggle('on', c.classList.contains('rsub-lab' + name)));
+}
+async function labOpenDesk(btn){
+  const msg = document.getElementById('labDeskMsg');
+  const url = document.getElementById('labDeskUrl').value.trim();
+  if (!/^https?:\/\//i.test(url)){ msg.textContent = 'الصق رابط الصفحة كامل (يبدأ بـ https://).'; return; }
+  await withBtn(btn, async () => {
+    try{
+      msg.textContent = 'جاري الفتح كحاسوب (أول مرة يعيد تشغيل كروم)...';
+      const { data } = await labCall('/api/lab/open-url', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, desktop: true, ua: document.getElementById('labDeskUa').value, clear: document.getElementById('labDeskClear').checked }) });
+      msg.textContent = '✅ انفتح بوضع الحاسوب (' + data.mode + '). انتظر الصفحة تحمّل، والرابط يطلع تحت في "الروابط المرصودة" تلقائيًا.';
       document.getElementById('labKind').value = 'stream';
       const au = document.getElementById('labAuto'); if (!au.checked){ au.checked = true; labAutoToggle(); }
       setTimeout(labFlows, 4000);
