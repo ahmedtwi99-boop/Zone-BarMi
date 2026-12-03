@@ -97,7 +97,7 @@ jobs:
           start_tunnel() {
             # $1=اسم السجل  $2=البورت  — يعيد المحاولة 3 مرات ويتجاهل api.trycloudflare.com
             local log="$1" port="$2" url=""
-            for attempt in 1 2 3; do
+            for attempt in 1 2 3 4 5 6 7 8; do
               : > "$log"
               nohup ./cloudflared tunnel --no-autoupdate --protocol http2 --url "http://localhost:$port" > "$log" 2>&1 &
               local pid=$!
@@ -110,11 +110,13 @@ jobs:
               echo "محاولة $attempt لنفق $port فشلت، أعيد التشغيل" >&2
               tail -n 15 "$log" >&2 || true
               kill "$pid" 2>/dev/null || true
-              sleep 5
+              # 429 = كلاودفلير حدّد معدّل الطلبات: ننتظر أكثر مع كل محاولة
+              sleep $(( attempt * 15 ))
             done
             echo "$url"
           }
           API=$(start_tunnel cf-api.log 3100 | tail -n1)
+          sleep 20   # فاصل بين النفقين عشان ما نتعدى حد الطلبات (429)
           SCR=$(start_tunnel cf-screen.log 6080 | tail -n1)
           if [ -z "$API" ] || [ -z "$SCR" ]; then
             echo "::error::ما انفتحت أنفاق كلاودفلير (API='$API' SCREEN='$SCR')"
