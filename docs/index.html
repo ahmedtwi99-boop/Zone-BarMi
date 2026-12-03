@@ -202,6 +202,10 @@
   input[type=file]{padding:10px}
   .hint{font-size:11.5px; color:var(--muted2); margin-top:10px; line-height:1.7}
   .empty{text-align:center; color:var(--muted2); padding:26px 10px; font-size:13px}
+  #deskStick{width:170px;height:170px;margin:14px auto 6px;border-radius:50%;border:1px solid var(--card-border);background:var(--card);position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
+  #deskKnob{width:66px;height:66px;border-radius:50%;background:var(--accent);position:absolute;left:51px;top:51px;pointer-events:none}
+  .deskrow{display:grid;gap:8px;margin-top:10px}
+  .deskrow button{margin:0;padding:12px 6px;font-size:13px;touch-action:manipulation}
 </style>
 </head>
 <body>
@@ -444,6 +448,32 @@
     </div>
     <button class="secondary" onclick="labScreen(true)">اعرضها هنا</button>
     <div id="labScreenBox"></div>
+    <div class="rsub rsub-labdesk">
+      <div id="deskStick" aria-label="عصا تحريك الفأرة"><div id="deskKnob"></div></div>
+      <div class="hint" style="text-align:center">اسحب العصا لتحريك المؤشر (كل ما بعّدتها أسرع)</div>
+      <div class="deskrow" style="grid-template-columns:repeat(2,1fr)">
+        <button type="button" class="secondary" onclick='deskSend({type:"click"})'>كليك</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"click",button:3})'>كليك يمين</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"dblclick"})'>دبل كليك</button>
+        <button type="button" class="secondary" id="deskDrag" onclick="deskDrag(this)">مسك وسحب</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"scroll",dir:"up"})'>سكرول ▲</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"scroll",dir:"down"})'>سكرول ▼</button>
+      </div>
+      <label class="f">اكتب من كيبورد جوالك (اضغط على خانة بالحاسوب أول)</label>
+      <input id="deskType" dir="auto" placeholder="اكتب هنا..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter">
+      <div class="deskrow" style="grid-template-columns:repeat(3,1fr)">
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"enter"})'>Enter</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"backspace"})'>مسح ⌫</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"tab"})'>Tab</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"selectall"})'>تحديد الكل</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"esc"})'>Esc</button>
+        <button type="button" class="secondary" onclick="deskTypeReset()">فضّي الخانة</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"back"})'>رجوع</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"reload"})'>تحديث الصفحة</button>
+        <button type="button" class="secondary" onclick='deskSend({type:"key",key:"closetab"})'>إغلاق التبويب</button>
+      </div>
+      <div id="deskMsg" class="hint"></div>
+    </div>
   </div>
 
   <div class="card">
@@ -2504,6 +2534,72 @@ async function labOpenDesk(btn){
     }catch(e){ msg.textContent = e.message; }
   });
 }
+// ---- تحكم متصفح الحاسوب: عصا الفأرة + كيبورد الجوال ----
+let deskQueue = Promise.resolve();
+function deskSend(cmd){
+  deskQueue = deskQueue.then(async () => {
+    const msg = document.getElementById('deskMsg');
+    try{ await labCall('/api/lab/desk/input', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); msg.textContent = ''; }
+    catch(e){ msg.textContent = e.message; }
+  });
+  return deskQueue;
+}
+function deskDrag(btn){
+  const on = btn.dataset.on !== '1';
+  btn.dataset.on = on ? '1' : '';
+  btn.textContent = on ? 'اترك (ماسك الآن)' : 'مسك وسحب';
+  deskSend({ type: on ? 'down' : 'up' });
+}
+(function deskStickInit(){
+  const pad = document.getElementById('deskStick'), knob = document.getElementById('deskKnob');
+  const R = 52; let vx = 0, vy = 0, ax = 0, ay = 0, id = null, timer = null, busy = false;
+  function set(e){
+    const r = pad.getBoundingClientRect();
+    let x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    const d = Math.hypot(x, y); if (d > R){ x *= R / d; y *= R / d; }
+    vx = x / R; vy = y / R; knob.style.transform = `translate(${x}px,${y}px)`;
+  }
+  // السرعة تربيعية: حركة خفيفة = دقة، آخر العصا = سريع. المسافة تتجمع لين يخلص الطلب اللي قبل.
+  function tick(){
+    const m = Math.hypot(vx, vy);
+    if (m > 0.08){ ax += vx * m * 45; ay += vy * m * 45; }
+    flush();
+  }
+  function flush(){
+    const dx = Math.round(ax), dy = Math.round(ay);
+    if (busy || (!dx && !dy)) return;
+    ax -= dx; ay -= dy; busy = true;
+    deskSend({ type: 'move', dx, dy }).finally(() => { busy = false; });
+  }
+  function end(e){
+    if (e.pointerId !== id) return;
+    id = null; vx = vy = 0; knob.style.transform = ''; clearInterval(timer);
+    deskQueue.then(() => setTimeout(flush, 0));
+  }
+  pad.addEventListener('pointerdown', e => {
+    if (id !== null) return;
+    id = e.pointerId; pad.setPointerCapture(id); set(e); clearInterval(timer); tick(); timer = setInterval(tick, 50);
+  });
+  pad.addEventListener('pointermove', e => { if (e.pointerId === id) set(e); });
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', end);
+})();
+let deskPrev = '';
+function deskTypeReset(){ deskPrev = ''; document.getElementById('deskType').value = ''; }
+(function deskTypeInit(){
+  const box = document.getElementById('deskType');
+  // نرسل الفرق بس: كم حرف ينمسح وش ينكتب (يشتغل مع التصحيح التلقائي)
+  box.addEventListener('input', () => {
+    const a = Array.from(deskPrev), b = Array.from(box.value);
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    deskPrev = box.value;
+    if (a.length > i || b.length > i) deskSend({ type: 'text', back: a.length - i, text: b.slice(i).join('') });
+  });
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); deskSend({ type: 'key', key: 'enter' }); deskTypeReset(); }
+    else if (e.key === 'Backspace' && !box.value){ deskSend({ type: 'key', key: 'backspace' }); }
+  });
+})();
 function labVerdict(chk){
   if (!chk || chk.error) return '⚠️ ما قدرت أفحص: ' + ((chk && chk.error) || '');
   const a = chk.viaRelay.summary, d = chk.direct.summary;
