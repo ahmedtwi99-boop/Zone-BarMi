@@ -226,7 +226,6 @@
   <div class="tab" data-tab="rec" onclick="switchTab('rec')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg> تسجيل</div>
   <div class="tab" data-tab="lab" onclick="switchTab('lab')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg> جهاز</div>
   <div class="tab" data-tab="relay" onclick="switchTab('relay')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg> تمرير رابط</div>
-  <div class="tab" data-tab="sin" onclick="location.href='sin.html'"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg> سين</div>
   <div class="tab" data-tab="dec" onclick="switchTab('dec')"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 12h8M12 8v8"/></svg> فك</div>
 </div>
 
@@ -464,6 +463,8 @@
 
 <!-- ===================== تبويب: تمرير رابط ===================== -->
 <div class="panel" id="panel-relay">
+  <div class="tabs" style="margin:0 0 14px"><div class="tab active" data-sub="normal" onclick="relaySub('normal')">العادي</div><div class="tab" data-sub="sin" onclick="relaySub('sin')">سين</div></div>
+<div id="relaySubNormal">
   <div class="card">
     <h3><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg> تمرير رابط عبر دومينك</h3>
     <div class="hint" style="line-height:1.9">
@@ -548,6 +549,8 @@
     <div class="hint" style="margin-top:6px">«قِس من جوالي» يجلب القائمة والمقطع من الرابط ويبيّن وقت المصدر ووقت وصوله لك. «قِس كل الجودات» يجلب مقطع من كل جودة ويقارن السرعة اللي تحتاجها بالسرعة اللي وصلتك (يستهلك بيانات: عدة ميغابايت). «إحصائيات النفق» آخر 30 دقيقة من الأكشن (يشتغل مع النفق فقط).</div>
   </div>
 </div>
+<div id="relaySubSin" style="display:none"><iframe src="sin.html" title="سين" style="width:100%;height:1400px;border:0;border-radius:14px"></iframe></div>
+</div>
 
 <!-- ===================== تبويب: فك HEVC ===================== -->
 <div class="panel" id="panel-dec">
@@ -617,6 +620,12 @@ apiKeyInput.value = localStorage.getItem('zbm_api_key') || '';
 apiKeyInput.addEventListener('change', () => localStorage.setItem('zbm_api_key', apiKeyInput.value));
 slotInput.value = localStorage.getItem('zbm_slot') || '';
 function onSlotChange(){ localStorage.setItem('zbm_slot', slotInput.value.trim()); }
+
+function relaySub(name){
+  document.querySelectorAll('#panel-relay [data-sub]').forEach(t => t.classList.toggle('active', t.dataset.sub === name));
+  document.getElementById('relaySubNormal').style.display = name === 'normal' ? '' : 'none';
+  document.getElementById('relaySubSin').style.display = name === 'sin' ? '' : 'none';
+}
 
 function switchTab(name){
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
