@@ -560,54 +560,54 @@
     </div>
 
     <label class="f">شغّل الريلاي على</label>
-    <select id="rlHostS">
+    <select id="snHost" onchange="snHostChange()">
       <option value="vercel">Cloudflare Worker — دائم (بدون أكشن)</option>
       <option value="gh">GitHub — الأكشن + النفق (لازم الأكشن شغّال)</option>
       <option value="short">رابط قصير باسم — الأكشن + النفق (يخفي المصدر)</option>
     </select>
-    <div id="rlGhHintS" class="hint" style="display:none; margin-top:6px; line-height:1.8">
+    <div id="snGhHint" class="hint" style="display:none; margin-top:6px; line-height:1.8">
       يشتغل ما دام الأكشن شغّال. إذا أعدت تشغيله، أنشئ الرابط من جديد. لروابط mpd لازم <b>SEAL_SECRET</b> في GitHub.
-      <span id="rlShortHintS" style="display:none"><br>الرابط القصير يطلع مثل <span dir="ltr">/live/match1-k7x9/master.m3u8</span>، ما يظهر فيه المصدر ولا التوكن. ينحفظ لين ينتهي الأكشن، ولمصادر <span dir="ltr">smarter.majedcss.site/live</span> فقط (غيرها يطلع رابط عادي).</span>
+      <span id="snShortHint" style="display:none"><br>الرابط القصير يطلع مثل <span dir="ltr">/live/match1-k7x9/master.m3u8</span>، ما يظهر فيه المصدر ولا التوكن. ينحفظ لين ينتهي الأكشن، ولمصادر <span dir="ltr">smarter.majedcss.site/live</span> فقط (غيرها يطلع رابط عادي).</span>
     </div>
 
-    <div id="rlBaseBoxS">
+    <div id="snBaseBox">
       <label class="f">دومين الريلاي حقك (مرة وحدة بس) — مثال: https://zone-barmi.vercel.app</label>
-      <input id="rlBaseS" dir="ltr" placeholder="https://zone-barmi-relay.<حسابك>.workers.dev">
+      <input id="snBase" dir="ltr" placeholder="https://zone-barmi-relay.<حسابك>.workers.dev">
     </div>
 
     <label class="f">اسم الرابط (حروف إنجليزية/أرقام/شرطة — يظهر بالعمليات)</label>
-    <input id="rlNameS" dir="ltr" placeholder="match1">
+    <input id="snName" dir="ltr" placeholder="match1">
 
     <label class="f">رابط المصدر (m3u8 / master.css / mpd ...)</label>
-    <input id="rlUrlS" dir="ltr" placeholder="https://...">
+    <input id="snUrl" dir="ltr" placeholder="https://...">
 
     <label class="f">مفاتيح ClearKey (اختياري — لروابط mpd المشفّرة) — سطر لكل مفتاح: kid:key</label>
-    <textarea id="rlKeysS" rows="2" dir="ltr" placeholder="kid:key"></textarea>
+    <textarea id="snKeys" rows="2" dir="ltr" placeholder="kid:key"></textarea>
     <div class="hint">مع المفاتيح يطلع رابط HLS مفكوك، والرابط الأصلي ما يظهر.</div>
-    <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rlHopS" style="width:auto;margin:0"> يحتاج ترمكس (إيبي بيتي) — لروابط mpd فقط. بدونه الرابط ما يمر على جوالك أبدًا</label>
-    <input id="rlPwS" type="password" dir="ltr" placeholder="SEAL_SECRET (كلمة سر الختم: من Vercel أو من أسرار GitHub) — لروابط mpd فقط" style="margin-top:6px">
+    <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="snHop" style="width:auto;margin:0"> يحتاج ترمكس (إيبي بيتي) — لروابط mpd فقط. بدونه الرابط ما يمر على جوالك أبدًا</label>
+    <input id="snPw" type="password" dir="ltr" placeholder="SEAL_SECRET (كلمة سر الختم: من Vercel أو من أسرار GitHub) — لروابط mpd فقط" style="margin-top:6px">
 
     <details style="margin:10px 0">
       <summary class="hint" style="cursor:pointer">خيارات متقدمة (ما تحتاجها عادةً)</summary>
       <label class="f">Referer — معبّى تلقائيًا بالقيمة اللي اشتغلت معك، لا تغيّره</label>
-      <input id="rlRefS" dir="ltr" value="https://live.xn----zmcaegc7cl3msazv.com/">
+      <input id="snRef" dir="ltr" value="https://live.xn----zmcaegc7cl3msazv.com/">
       <label class="f">Origin — اختياري، لو تركته فاضي ينأخذ من الـ Referer</label>
-      <input id="rlOriginS" dir="ltr" placeholder="https://live.example.com">
+      <input id="snOrigin" dir="ltr" placeholder="https://live.example.com">
     </details>
 
-    <button>إنشاء الرابط</button>
+    <button onclick="snCreate(this)">إنشاء الرابط</button>
 
-    <div id="rlOutS" style="display:none; margin-top:14px">
+    <div id="snOut" style="display:none; margin-top:14px">
       <label class="f">رابطك الجديد</label>
-      <span class="link-line" id="rlLinkS" dir="ltr"></span>
+      <span class="link-line" id="snLink" dir="ltr"></span>
       <div class="row">
-        <button class="ghost">📋 نسخ</button>
-        <button class="ghost">🧪 اختبار</button>
+        <button class="ghost" onclick="snCopy()">📋 نسخ</button>
+        <button class="ghost" onclick="snTest(this)">🧪 اختبار</button>
       </div>
-      <div class="row" style="margin-top:8px"><button class="ghost">▶️ تشغيل هنا (يعرض الخطأ الحقيقي)</button></div>
-      <video id="rlVideoS" controls playsinline muted style="display:none;width:100%;margin-top:10px;border-radius:12px;background:#000"></video>
-      <div id="rlPlayMsgS" class="hint" style="margin-top:8px; white-space:pre-wrap"></div>
-      <div id="rlTestMsgS" class="hint" style="margin-top:10px; white-space:pre-wrap"></div>
+      <div class="row" style="margin-top:8px"><button class="ghost" onclick="snPlay()">▶️ تشغيل هنا (يعرض الخطأ الحقيقي)</button></div>
+      <video id="snVideo" controls playsinline muted style="display:none;width:100%;margin-top:10px;border-radius:12px;background:#000"></video>
+      <div id="snPlayMsg" class="hint" style="margin-top:8px; white-space:pre-wrap"></div>
+      <div id="snTestMsg" class="hint" style="margin-top:10px; white-space:pre-wrap"></div>
     </div>
 
     <div class="hint" style="margin-top:14px; line-height:1.9">
@@ -617,25 +617,26 @@
 
   <div class="card" style="margin-top:14px">
     <div class="card-head">
-      <h3>العمليات الممررة <span id="rlCountS" class="hint" style="margin:0"></span></h3>
-      <button class="ghost small" type="button">🔄 فحص الكل</button>
+      <h3>العمليات الممررة <span id="snCount" class="hint" style="margin:0"></span></h3>
+      <button class="ghost small" type="button" onclick="snCheckAll(this)">🔄 فحص الكل</button>
     </div>
-    <div id="rlOpsS" class="hint" style="line-height:1.9">—</div>
+    <div id="snOps" class="hint" style="line-height:1.9">—</div>
     <div class="hint" style="margin-top:8px">الحذف يشيله من القائمة بس، والرابط يبقى يشتغل لين ينتهي توكن المصدر.</div>
   </div>
 
   <div class="card" style="margin-top:14px">
     <div class="card-head"><h3>قياس سرعة الجلب</h3></div>
     <label class="f">الرابط الممرر</label>
-    <select id="rlMeasSelS"></select>
+    <select id="snMeasSel"></select>
     <div class="row" style="margin-top:8px; gap:8px">
-      <button type="button">⏱ قِس من جوالي</button>
-      <button class="ghost" type="button">📊 إحصائيات النفق</button>
-      <button class="ghost" type="button">📶 قِس كل الجودات</button>
+      <button type="button" onclick="snMeasure(this)">⏱ قِس من جوالي</button>
+      <button class="ghost" type="button" onclick="snServerStats(this)">📊 إحصائيات النفق</button>
+      <button class="ghost" type="button" onclick="snMeasureQualities(this)">📶 قِس كل الجودات</button>
     </div>
-    <div id="rlMeasOutS" class="hint" style="margin-top:10px; white-space:pre-wrap; line-height:1.9" dir="auto"></div>
+    <div id="snMeasOut" class="hint" style="margin-top:10px; white-space:pre-wrap; line-height:1.9" dir="auto"></div>
     <div class="hint" style="margin-top:6px">«قِس من جوالي» يجلب القائمة والمقطع من الرابط ويبيّن وقت المصدر ووقت وصوله لك. «قِس كل الجودات» يجلب مقطع من كل جودة ويقارن السرعة اللي تحتاجها بالسرعة اللي وصلتك (يستهلك بيانات: عدة ميغابايت). «إحصائيات النفق» آخر 30 دقيقة من الأكشن (يشتغل مع النفق فقط).</div>
   </div>
+</div>
 </div>
 </div>
 
@@ -800,6 +801,26 @@ async function apiCall(path, opts = {}){
   const key = getKey();
   if (!key) throw new Error('حط مفتاح الـ API أول.');
   const panelUrl = await getPanelUrl();
+  const res = await zbSignedFetch(panelUrl, path, opts, key);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('خطأ ' + res.status));
+  return { data, panelUrl };
+}
+
+
+// ---------------- أكشن سين المستقل: يقرأ sin-stream.json فقط ----------------
+async function sinGetPanelUrl(){
+  const res = await fetch('./sin-stream.json?_=' + Date.now(), { cache: 'no-store' });
+  if (!res.ok) throw new Error('أكشن سين مو شغّال، أو لسا ما جهز النفق. شغّله من GitHub (live-relay-sin) وانتظر دقيقة.');
+  const data = await res.json();
+  const ageMinutes = (Date.now() - new Date(data.startedAt).getTime()) / 60000;
+  if (!data.permanent && ageMinutes > 360) throw new Error('آخر جلسة لسين قديمة، شغّل أكشن سين من جديد.');
+  return data.panelUrl;
+}
+async function sinApiCall(path, opts = {}){
+  const key = getKey();
+  if (!key) throw new Error('حط مفتاح الـ API أول.');
+  const panelUrl = await sinGetPanelUrl();
   const res = await zbSignedFetch(panelUrl, path, opts, key);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('خطأ ' + res.status));
@@ -1027,6 +1048,438 @@ async function rlCheckOp(name, btn){
       rlStatus[name] += ' · المصدر ' + d.host + ' · القائمة: ' + lbl(d.manifest) + ' · المقاطع: ' + lbl(d.segments);
     } catch (e) { rlStatus[name] += ' · (الطريق: ' + e.message + ')'; }
     rlRenderOps();
+
+// ---------------- تمرير سين (نسخة مستقلة من منطق التمرير) ----------------
+const snBaseInput = document.getElementById('snBase');
+snBaseInput.value = localStorage.getItem('zbm_sn_base') || '';
+const snRefInput = document.getElementById('snRef');
+snRefInput.value = localStorage.getItem('zbm_sn_ref') || snRefInput.value;
+const snOriginInput = document.getElementById('snOrigin');
+snOriginInput.value = localStorage.getItem('zbm_sn_origin') || '';
+document.getElementById('snPw').value = localStorage.getItem('zbm_sn_pw') || '';
+const snHostSel = document.getElementById('snHost');
+snHostSel.value = ['gh', 'short'].includes(localStorage.getItem('zbm_sn_host')) ? localStorage.getItem('zbm_sn_host') : 'vercel';
+function snHostChange(){
+  const gh = snHostSel.value !== 'vercel';
+  localStorage.setItem('zbm_sn_host', snHostSel.value);
+  document.getElementById('snBaseBox').style.display = gh ? 'none' : '';
+  document.getElementById('snGhHint').style.display = gh ? '' : 'none';
+  document.getElementById('snShortHint').style.display = snHostSel.value === 'short' ? '' : 'none';
+}
+snHostChange();
+const SN_OPS_KEY = 'zbm_sn_ops';
+const snStatus = {};   // نتيجة آخر فحص (بالذاكرة فقط)
+function snOps(){ try { return JSON.parse(localStorage.getItem(SN_OPS_KEY) || '[]'); } catch (e) { return []; } }
+function snSaveOps(list){ try { localStorage.setItem(SN_OPS_KEY, JSON.stringify(list)); } catch (e) {} }
+function snSaveOp(name, host, link, src){
+  const prev = snOps().find(o => o.name === name);
+  snSaveOps([{ name, host, link, at: Date.now(), src: src || (prev && prev.src) || null }, ...snOps().filter(o => o.name !== name)].slice(0, 30));
+  snRenderOps(); decRelayOptions();
+}
+function snRenderOps(){
+  const box = document.getElementById('snOps');
+  const list = snOps();
+  document.getElementById('snCount').textContent = list.length ? `(${list.length})` : '';
+  snMeasRenderSel();
+  box.textContent = '';
+  if (!list.length){ box.textContent = 'ما فيه روابط ممررة بعد.'; return; }
+  for (const o of list){
+    const row = document.createElement('div');
+    row.className = 'item';
+    const info = document.createElement('span');
+    info.dir = 'ltr'; info.style.cssText = 'flex:1; min-width:0; overflow-wrap:anywhere';
+    const st = snStatus[o.name];
+    const hostTxt = o.host === 'short' ? 'GitHub (قصير)' : o.host === 'gh' ? 'GitHub' : 'Worker';
+    const when = new Date(o.at).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' });
+    info.textContent = `${o.name} · ${hostTxt} · ${when} · ` + (st ? st : '—');
+    const btns = document.createElement('span');
+    btns.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap';
+    const mk = (label, fn, cls) => { const b = document.createElement('button'); b.className = 'small ' + cls; b.textContent = label; b.onclick = () => fn(b); return b; };
+    btns.append(
+      mk('فحص', b => snCheckOp(o.name, b), 'ghost'),
+      mk('نسخ', () => navigator.clipboard && navigator.clipboard.writeText(o.link).catch(() => {}), 'ghost'),
+      mk('تجديد', b => snRenewOp(o.name, b), 'ghost'),
+      mk('حذف', () => { snSaveOps(snOps().filter(x => x.name !== o.name)); delete snStatus[o.name]; snRenderOps(); decRelayOptions(); }, 'danger')
+    );
+    row.append(info, btns);
+    box.append(row);
+  }
+}
+// فحص بإعادة محاولة: أول طلب أحيانًا يفشل والثاني يمر، فنعيد لين 3 مرات قبل ما نقول "ما يشتغل"
+async function snProbeRetry(link){
+  let r;
+  for (let i = 0; i < 3; i++) {
+    r = await snProbe(link);
+    if (r.ok) break;
+    if (i < 2) await new Promise(res => setTimeout(res, 1500));
+  }
+  r.tries = r.ok ? 1 : 3;
+  return r;
+}
+const snFail = (r) => '❌ ' + (r.status || 'تعذر') + (r.err ? ' — ' + String(r.err).replace(/\s+/g, ' ').slice(0, 90) : '') + (r.status === 403 ? ' (منتهي؟)' : '');
+async function snCheckOp(name, btn){
+  const op = snOps().find(o => o.name === name);
+  if (!op) return;
+  await withBtn(btn, async () => {
+    const r = await snProbeRetry(op.link);
+    snStatus[name] = r.ok ? '✅ يشتغل' : snFail(r);
+    // على أي طريق وIP يمشي (من الأكشن نفسه)
+    try {
+      const { data: d } = await sinApiCall('/api/linkinfo?link=' + encodeURIComponent(op.link));
+      const lbl = (p) => {
+        if (!p) return 'ما انطلب بعد';
+        const v = p.via || '';
+        if (v.startsWith('hop:')) return '🏠 جوالك' + (d.phoneIp ? ' (' + d.phoneIp + ')' : '');
+        const dns = v.startsWith('ecs:') ? ' — DNS ' + v.slice(4) : '';
+        return '☁️ الأكشن' + (d.actionIp ? ' (' + d.actionIp + ')' : '') + dns;
+      };
+      snStatus[name] += ' · المصدر ' + d.host + ' · القائمة: ' + lbl(d.manifest) + ' · المقاطع: ' + lbl(d.segments);
+    } catch (e) { snStatus[name] += ' · (الطريق: ' + e.message + ')'; }
+    snRenderOps();
+  });
+}
+// تجديد: يرجّع الرابط يشتغل على الأكشن الحالي (بعد ما كان مطفي). يعيد تسجيل المصدر/الاسم المحفوظ + الرابط الثابت.
+async function snRenewOp(name, btn){
+  const op = snOps().find(o => o.name === name);
+  if (!op) return;
+  await withBtn(btn, async () => {
+    const done = (t) => { snStatus[name] = t; snRenderOps(); };
+    if (op.host === 'vercel') return done('ℹ️ هذا النوع دومينه ثابت، ما يتغير مع الأكشن');
+    let base, old;
+    try { base = String(await sinGetPanelUrl()).replace(/\/+$/, ''); } catch (e) { return done('❌ ' + e.message); }
+    try { old = new URL(op.link); } catch (e) { return done('❌ الرابط المحفوظ غير صالح'); }
+    const src = op.src || null;
+    const J = (o) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
+    let link = base + old.pathname + old.search + old.hash, note = '';
+    try {
+      if (/^\/live\/[a-z0-9_-]+\//i.test(old.pathname) && op.host === 'short') {
+        if (!src || !src.url) note = ' (ما عندي المصدر محفوظ — اصنعه من جديد مرة وحدة)';
+        else link = base + (await sinApiCall('/api/relay/name', J({ name, url: src.url }))).data.path;
+      } else if (old.pathname.startsWith('/u/')) {
+        if (!src || !src.url) note = ' (ما عندي المصدر محفوظ — اصنعه من جديد مرة وحدة)';
+        else await sinApiCall('/api/relay/upstream', J({ origin: new URL(src.url).origin, ref: src.ref || '' }));
+      }
+    } catch (e) { return done('❌ تعذر إعادة التسجيل: ' + e.message); }
+    if (link === op.link && !note) return done('ℹ️ نفس الأكشن، ما احتاج تجديد');
+    snSaveOp(name, op.host, link, op.src);
+    if (old.pathname.startsWith('/mh/')) {
+      try { const d = (await sinApiCall('/api/pointer/set', J({ name, link }))).data; note += ' 📌 ' + d.stable; } catch (e) { note += ' (الرابط الثابت: ' + e.message + ')'; }
+    }
+    const r = await snProbeRetry(link);
+    done((r.ok ? '✅ جُدِّد ويشتغل' : '⚠️ جُدِّد بس ما اشتغل (' + (r.status || 'تعذر') + ')') + note);
+  });
+}
+async function snTimedFetch(url){
+  const t0 = performance.now();
+  const r = await fetch(url, { cache: 'no-store' });
+  const up = r.headers.get('x-relay-up-ms');
+  return { r, t0, up: up == null ? null : Number(up), status: r.status };
+}
+async function snMeasure(btn){
+  const out = document.getElementById('snMeasOut');
+  const name = document.getElementById('snMeasSel').value;
+  const op = snOps().find(o => o.name === name);
+  if (!op) { out.textContent = 'اختر رابط ممرر أول (أنشئ واحد من فوق).'; return; }
+  await withBtn(btn, async () => {
+    const lines = []; let slowSrc = false, upMax = 0, segMbps = null, segMs = 0, failed = false;
+    const show = () => { out.textContent = lines.join('\n'); };
+    let url = op.link, level = 0;
+    try {
+      while (level < 4) {
+        const x = await snTimedFetch(url);
+        if (x.status < 200 || x.status >= 400) { lines.push('❌ ' + x.status + ' من ' + (level === 0 ? 'الرابط' : 'مستوى ' + (level + 1)) + (x.status === 403 ? ' (توكن منتهي؟)' : '')); failed = true; break; }
+        const isList = /mpegurl|css|text|octet/i.test(x.r.headers.get('content-type') || '') || /\.(m3u8|css)(\?|$)/i.test(url);
+        let body = null;
+        if (isList) { const buf = await x.r.arrayBuffer(); const head = new TextDecoder().decode(buf.slice(0, 7)); if (head === '#EXTM3U') body = new TextDecoder().decode(buf); else { const ms = Math.round(performance.now() - x.t0); segMs = ms; segMbps = buf.byteLength * 8 / 1e6 / (ms / 1000); lines.push('مقطع: ' + (buf.byteLength / 1048576).toFixed(2) + 'MB في ' + ms + 'ms (' + segMbps.toFixed(1) + ' Mbps)' + (x.up != null ? ' · المصدر ' + x.up + 'ms' : '')); if (x.up != null) upMax = Math.max(upMax, x.up); break; } }
+        else { const buf = await x.r.arrayBuffer(); const ms = Math.round(performance.now() - x.t0); segMs = ms; segMbps = buf.byteLength * 8 / 1e6 / (ms / 1000); lines.push('مقطع: ' + (buf.byteLength / 1048576).toFixed(2) + 'MB في ' + ms + 'ms (' + segMbps.toFixed(1) + ' Mbps)' + (x.up != null ? ' · المصدر ' + x.up + 'ms' : '')); if (x.up != null) upMax = Math.max(upMax, x.up); break; }
+        const ms = Math.round(performance.now() - x.t0);
+        lines.push((level === 0 ? 'القائمة الرئيسية' : 'قائمة المستوى ' + (level + 1)) + ': ' + ms + 'ms' + (x.up != null ? ' · المصدر ' + x.up + 'ms' : ' · (ما فيه رأس القياس — ارفع الملفات المحدثة)'));
+        if (x.up != null) upMax = Math.max(upMax, x.up);
+        const ls = body.split(/\r?\n/).map(l => l.trim());
+        const items = ls.filter(l => l && !l.startsWith('#'));
+        if (!items.length) { lines.push('القائمة فاضية'); failed = true; break; }
+        // master → أول جودة، قائمة مقاطع → آخر مقطع (الأحدث)
+        const pick = body.includes('#EXT-X-STREAM-INF') ? items[0] : items[items.length - 1];
+        url = new URL(pick, url).href;
+        level++;
+        show();
+      }
+    } catch (e) { lines.push('❌ تعذر الاتصال: ' + e.message); failed = true; }
+    if (!failed) {
+      slowSrc = upMax > 2000;
+      if (slowSrc) lines.push('\n⚠️ الخلاصة: المصدر هو البطيء (' + upMax + 'ms قبل ما يبدأ يرد).');
+      else if (segMbps != null && (segMbps < 4 || segMs > 3000)) lines.push('\n⚠️ الخلاصة: المصدر سريع، لكن الوصول لك بطيء — النفق أو الشبكة عندك.');
+      else lines.push('\n✅ الخلاصة: الجلب سريع.');
+    }
+    show();
+  });
+}
+async function snMeasureQualities(btn){
+  const out = document.getElementById('snMeasOut');
+  const name = document.getElementById('snMeasSel').value;
+  const op = snOps().find(o => o.name === name);
+  if (!op) { out.textContent = 'اختر رابط ممرر أول (أنشئ واحد من فوق).'; return; }
+  await withBtn(btn, async () => {
+    const lines = [];
+    const show = () => { out.textContent = lines.join('\n'); };
+    const textOf = async (u) => { const x = await snTimedFetch(u); if (x.status < 200 || x.status >= 400) throw new Error(x.status + (x.status === 403 ? ' (توكن منتهي؟)' : '')); const t = await x.r.text(); return { t, up: x.up }; };
+    try {
+      lines.push('جاري جلب القائمة الرئيسية…'); show();
+      const m = await textOf(op.link);
+      if (!m.t.startsWith('#EXTM3U')) throw new Error('الرابط مو قائمة HLS');
+      const L = m.t.split(/\r?\n/).map(l => l.trim());
+      const variants = [];
+      for (let i = 0; i < L.length; i++) {
+        if (!L[i].startsWith('#EXT-X-STREAM-INF:')) continue;
+        const bw = Number((L[i].match(/(?:^|,)BANDWIDTH=(\d+)/) || [])[1]) || 0;
+        const res = (L[i].match(/RESOLUTION=(\d+x\d+)/) || [])[1] || '';
+        let j = i + 1; while (j < L.length && (!L[j] || L[j].startsWith('#'))) j++;
+        if (L[j]) variants.push({ bw, res, url: new URL(L[j], op.link).href });
+      }
+      if (!variants.length) variants.push({ bw: 0, res: 'واحدة', url: op.link });   // الرابط نفسه قائمة مقاطع
+      lines.length = 0;
+      lines.push('الجودات في القائمة: ' + variants.length + ' (الترتيب نفس ترتيب المصدر؛ كثير من المشغّلات تبدأ من الأولى)\n');
+      show();
+      const rows = [];
+      for (let k = 0; k < Math.min(variants.length, 6); k++) {
+        const v = variants[k];
+        const label = (v.res && v.res !== 'واحدة' ? v.res.split('x')[1] + 'p' : 'جودة ' + (k + 1)) + (v.bw ? ' · ' + (v.bw / 1e6).toFixed(1) + ' Mbps معلن' : '');
+        let line = (k === 0 ? '▶ ' : '   ') + label + ': ';
+        try {
+          const pl = v.url === op.link ? m : await textOf(v.url);
+          const P = pl.t.split(/\r?\n/).map(l => l.trim());
+          let dur = 0, segUrl = null;
+          for (let i = 0; i < P.length; i++) { if (P[i].startsWith('#EXTINF:')) { const d = parseFloat(P[i].slice(8)) || 0; let j = i + 1; while (j < P.length && (!P[j] || P[j].startsWith('#'))) j++; if (P[j]) { dur = d; segUrl = new URL(P[j], v.url).href; } } }
+          if (!segUrl) throw new Error('ما فيه مقاطع');
+          const x = await snTimedFetch(segUrl);
+          if (x.status < 200 || x.status >= 400) throw new Error('المقطع ' + x.status);
+          const buf = await x.r.arrayBuffer();
+          const ms = Math.max(1, Math.round(performance.now() - x.t0));
+          const mb = buf.byteLength / 1048576;
+          const got = buf.byteLength * 8 / 1e6 / (ms / 1000);
+          const need = dur > 0 ? buf.byteLength * 8 / 1e6 / dur : null;
+          let verdict = '';
+          if (need) verdict = got >= need * 1.5 ? ' ✅ يلحق' : (got >= need ? ' ⚠️ حدّي' : ' ❌ ما يلحق');
+          line += mb.toFixed(2) + 'MB في ' + ms + 'ms · وصل ' + got.toFixed(1) + ' Mbps' + (need ? ' · يحتاج ' + need.toFixed(1) + ' Mbps' : '') + (x.up != null ? ' · المصدر ' + x.up + 'ms' : '') + verdict;
+          rows.push({ k, need, got });
+        } catch (e) { line += '❌ ' + e.message; }
+        lines.push(line); show();
+      }
+      const bad = rows.filter(r => r.need && r.got < r.need * 1.5);
+      if (rows.length) {
+        lines.push('');
+        if (!bad.length) lines.push('✅ كل الجودات تلحق بسرعتك الحالية.');
+        else if (bad.length === rows.length) lines.push('❌ ولا جودة تلحق براحة بسرعتك الحالية للطريق.');
+        else lines.push('⚠️ الجودات اللي علامتها ⚠️/❌ ما تلحق بسرعتك الحالية. لو المشغّل يبدأ بواحدة منها، يتحمل طويل ثم يتقطع.');
+        lines.push('ملاحظة: قياس مقطع واحد لكل جودة، فالأرقام تقريبية وتتغير من مرة لمرة.');
+      }
+    } catch (e) { lines.push('❌ ' + e.message); }
+    show();
+  });
+}
+async function snServerStats(btn){
+  const out = document.getElementById('snMeasOut');
+  await withBtn(btn, async () => {
+    try {
+      const { data: d } = await sinApiCall('/api/relay/stats');
+      if (!d.count) { out.textContent = 'ما فيه طلبات مسجلة بآخر ' + d.windowMin + ' دقيقة (لازم الرابط يمر من النفق).'; return; }
+      let t = 'آخر ' + d.windowMin + ' دقيقة: ' + d.count + ' طلب\n';
+      t += 'متوسط: ' + d.avg + 'ms | وسيط: ' + d.p50 + 'ms | الأسوأ 5%: ' + d.p95 + 'ms | أعلى: ' + d.max + 'ms\n';
+      t += 'بطيء (>2ث): ' + d.slow + ' | فاشل: ' + d.failed;
+      if (d.recent.length) t += '\n\nآخر البطيء/الفاشل:\n' + d.recent.map(e => e.at + '  ' + (e.status || 'فشل') + '  ' + e.ms + 'ms  ' + e.p).join('\n');
+      out.textContent = t;
+    } catch (e) { out.textContent = '❌ ' + e.message; }
+  });
+}
+function snMeasRenderSel(){
+  const sel = document.getElementById('snMeasSel'); if (!sel) return;
+  const prev = sel.value; sel.textContent = '';
+  const list = snOps();
+  if (!list.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'ما فيه روابط ممررة'; sel.append(o); return; }
+  for (const op of list) { const o = document.createElement('option'); o.value = op.name; o.textContent = op.name + ' · ' + (op.host === 'gh' || op.host === 'short' ? 'النفق' : 'Worker'); sel.append(o); }
+  if (list.some(o => o.name === prev)) sel.value = prev;
+}
+async function snCheckAll(btn){
+  await withBtn(btn, async () => { for (const o of snOps()) { const r = await snProbeRetry(o.link); snStatus[o.name] = r.ok ? '✅ يشتغل' : snFail(r); } snRenderOps(); });
+}
+async function snCreate(btn){
+  const msg = document.getElementById('snTestMsg');
+  const name = document.getElementById('snName').value.trim();
+  if (!/^[a-zA-Z0-9_-]{1,40}$/.test(name)) return showResult(false, 'حط اسم للرابط (حروف إنجليزية/أرقام/شرطة)');
+  const url = document.getElementById('snUrl').value.trim();
+  const ref = snRefInput.value.trim();
+  if (!/^https?:\/\/\S+$/i.test(url)) return showResult(false, 'حط رابط المصدر أول (يبدأ بـ https://)');
+  if (ref && !/^https?:\/\/\S+$/i.test(ref)) return showResult(false, 'الـ Referer لازم رابط كامل يبدأ بـ https://');
+  localStorage.setItem('zbm_sn_ref', ref);
+  localStorage.setItem('zbm_sn_origin', snOriginInput.value.trim());
+  const keys = document.getElementById('snKeys').value.split(/[\r\n,;]+/).map(x => x.trim()).filter(Boolean);
+  const isMpd = keys.length > 0 || /\.mpd(\?|$)/i.test(url);
+  let base;
+  if (snHostSel.value !== 'vercel') {
+    try { base = String(await sinGetPanelUrl()).replace(/\/+$/, ''); } catch (e) { return showResult(false, e.message); }
+  } else {
+    base = snBaseInput.value.trim().replace(/\/+$/, '');
+    if (!/^https:\/\/[^\s/]+$/i.test(base)) return showResult(false, 'حط دومين الريلاي أول (مثل https://zone-barmi.vercel.app بدون / بالآخر)');
+    localStorage.setItem('zbm_sn_base', base);
+  }
+  // نفس المصدر المعروف (مسار /live/...) → رابط نظيف: تغيير الدومين فقط، بنفس المسار
+  let link;
+  const u = new URL(url);
+  if (isMpd) {
+    const pw = document.getElementById('snPw').value.trim();
+    if (!pw) return showResult(false, 'حط SEAL_SECRET (كلمة السر اللي حطيتها بمتغيرات Vercel).');
+    localStorage.setItem('zbm_sn_pw', pw);
+    msg.textContent = 'جاري ختم الرابط...';
+    document.getElementById('snOut').style.display = 'block';
+    document.getElementById('snLink').textContent = '...';
+    try {
+      const needHop = document.getElementById('snHop').checked;
+      const q = `pw=${encodeURIComponent(pw)}&url=${encodeURIComponent(url)}` + keys.map(k => '&k=' + encodeURIComponent(k)).join('') + (ref && ref !== snRefInput.defaultValue ? `&ref=${encodeURIComponent(ref)}` : '') + (needHop ? '&hop=1' : '');
+      const r = await fetch(`${base}/mh/new?${q}`, { cache: 'no-store' });
+      const t = (await r.text()).trim();
+      if (!r.ok) { document.getElementById('snOut').style.display = 'none'; return showResult(false, t); }
+      document.getElementById('snLink').textContent = t;
+      snSaveOp(name, snHostSel.value, t, { url, ref, keys, hop: needHop, mpd: true });
+      let stableNote = '';
+      if (snHostSel.value !== 'vercel') {
+        try { const d = (await sinApiCall('/api/pointer/set', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, link: t }) })).data; stableNote = '📌 الرابط الثابت: ' + d.stable + ' — '; }
+        catch (e) { stableNote = '⚠️ ما انسوى رابط ثابت (' + e.message + ') — '; }
+      }
+      msg.textContent = stableNote + 'اضغط "اختبار" تتأكد إنه يشتغل، ثم "نسخ".';
+    } catch (e) { document.getElementById('snOut').style.display = 'none'; showResult(false, 'تعذر الوصول للريلاي: ' + e.message); }
+    return;
+  }
+  let shortNote = '';
+  const isSm = u.origin === 'https://smarter.majedcss.site' && u.pathname.startsWith('/live/');
+  if (isSm) {
+    link = base + u.pathname + u.search;
+  } else if (snHostSel.value !== 'vercel') {
+    // تمرير: سجّل المصدر مع الـReferer على السيرفر، والرابط = نفس المسار بدومينك فقط
+    try {
+      await sinApiCall('/api/relay/upstream', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: u.origin, ref, hdrOrigin: snOriginInput.value.trim() }) });
+    } catch (e) { return showResult(false, 'تعذر تسجيل المصدر: ' + e.message); }
+    link = base + (u.pathname.startsWith('/live/') ? '' : '/u/' + u.host) + u.pathname + u.search;
+  } else {
+    link = `${base}/relay?url=${encodeURIComponent(url)}` + (ref ? `&ref=${encodeURIComponent(ref)}` : '');
+  }
+  if (snHostSel.value === 'short' && (isSm || u.pathname.startsWith('/live/'))) {
+    try {
+      const d = (await sinApiCall('/api/relay/name', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, url }) })).data;
+      link = base + d.path;
+      shortNote = '✅ رابط قصير — ';
+    } catch (e) { shortNote = '⚠️ ما اشتغل الاسم القصير (' + e.message + ') — هذا الرابط العادي. '; }
+  }
+  document.getElementById('snLink').textContent = link;
+  snSaveOp(name, snHostSel.value, link, { url, ref, keys: [], hop: false, mpd: false });
+  document.getElementById('snOut').style.display = 'block';
+  msg.textContent = shortNote + 'اضغط "اختبار" تتأكد إنه يشتغل، ثم "نسخ".';
+}
+function snCopy(){
+  const link = document.getElementById('snLink').textContent;
+  const msg = document.getElementById('snTestMsg');
+  navigator.clipboard.writeText(link).then(() => { msg.textContent = '✅ تم النسخ — افتحه بأي مشغّل HLS.'; }, () => { msg.textContent = 'انسخه يدويًا من فوق.'; });
+}
+const snTxt = (b) => new TextDecoder().decode(b);
+async function snProbe(url){
+  const t0 = performance.now();
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    const b = r.ok ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array();
+    const err = r.ok ? '' : (await r.text().catch(() => '')).slice(0, 140);
+    return { ok: r.ok, status: r.status, ms: Math.round(performance.now() - t0), kb: Math.round(b.length / 1024), b, err, dec: r.headers.get('X-Decrypted'), info: r.headers.get('X-Enc-Info') || '' };
+  } catch (e) { return { ok: false, status: 0, ms: Math.round(performance.now() - t0), kb: 0, b: new Uint8Array(), err: e.message }; }
+}
+async function snDeepTest(link, master){
+  const L = master.split('\n').map(x => x.trim());
+  const vars = [];
+  L.forEach((l, i) => { if (l.startsWith('#EXT-X-STREAM-INF')) vars.push({ bw: +((l.match(/BANDWIDTH=(\d+)/) || [])[1] || 0), res: (l.match(/RESOLUTION=([\dx]+)/) || [])[1] || '', uri: L[i + 1] }); });
+  vars.sort((a, b) => a.bw - b.bw);
+  const aud = (master.match(/TYPE=AUDIO[^\n]*URI="([^"]+)"/) || [])[1];
+  const targets = [];
+  if (vars.length) { targets.push({ name: 'أقل جودة ' + vars[0].res, uri: vars[0].uri }); if (vars.length > 1) targets.push({ name: 'أعلى جودة ' + vars[vars.length - 1].res, uri: vars[vars.length - 1].uri }); }
+  if (aud) targets.push({ name: 'الصوت', uri: aud });
+  let out = '';
+  for (const t of targets) {
+    const pl = await snProbe(t.uri);
+    if (!pl.ok) { out += `\n❌ ${t.name}: القائمة ${pl.status} — ${pl.err}`; continue; }
+    const txt = snTxt(pl.b), tl = txt.split('\n').map(x => x.trim());
+    const mapUri = (txt.match(/#EXT-X-MAP:URI="([^"]+)"/) || [])[1];
+    const segs = tl.filter(l => l && !l.startsWith('#'));
+    const dur = +((txt.match(/#EXTINF:([\d.]+)/g) || ['#EXTINF:4']).pop().split(':')[1]);
+    const ini = mapUri ? await snProbe(mapUri) : null;
+    const seg = segs.length ? await snProbe(segs[segs.length - 1]) : null;
+    out += `\n${t.name}: القائمة ${pl.ms}ms`;
+    if (ini) out += ini.ok ? ` | init ${ini.kb}KB` : ` | ❌ init ${ini.status} ${ini.err}`;
+    if (seg) {
+      if (!seg.ok) out += ` | ❌ مقطع ${seg.status} ${seg.err}`;
+      else {
+        const slow = seg.ms / 1000 > dur;
+        out += ` | مقطع ${seg.kb}KB في ${seg.ms}ms (مدته ${dur}s)${slow ? ' ⚠️ أبطأ من البث!' : ''}${seg.dec === '0' ? ' ⚠️ ما انفك تشفيره' : ''}${seg.info ? ' [' + seg.info + ']' : ''}${seg.kb > 4300 ? ' ⚠️ قرب حد 4.5MB' : ''}`;
+      }
+    }
+  }
+  return out.trim();
+}
+let snHls = null;
+function snPlay(){
+  const link = document.getElementById('snLink').textContent.trim();
+  const v = document.getElementById('snVideo'), m = document.getElementById('snPlayMsg');
+  if (!/^https?:\/\//.test(link)) { m.textContent = 'أنشئ الرابط أول.'; return; }
+  v.style.display = 'block'; m.textContent = 'جاري التحميل...';
+  const start = () => {
+    if (snHls) { snHls.destroy(); snHls = null; }
+    const log = [];
+    const show = (t) => { log.unshift(t); m.textContent = log.slice(0, 6).join('\n'); };
+    v.onplaying = () => show('▶️ يشتغل — الوقت ' + v.currentTime.toFixed(1) + 's');
+    v.onwaiting = () => show('⏳ ينتظر بيانات...');
+    v.onerror = () => show('❌ خطأ مشغّل: ' + (v.error ? v.error.code + ' ' + (v.error.message || '') : '?'));
+    if (window.Hls && Hls.isSupported()) {
+      snHls = new Hls({ startLevel: 0, capLevelToPlayerSize: true });
+      snHls.on(Hls.Events.MANIFEST_PARSED, (e, d) => show('📄 القائمة: ' + d.levels.length + ' جودة'));
+      snHls.on(Hls.Events.FRAG_LOADED, (e, d) => show('✅ نزّل ' + d.frag.type + ' #' + d.frag.sn + ' (' + Math.round((d.payload ? d.payload.byteLength : 0) / 1024) + 'KB)'));
+      let snDiagOnce = false;
+      snHls.on(Hls.Events.ERROR, async (e, d) => {
+        show((d.fatal ? '❌ قاتل: ' : '⚠️ ') + d.type + ' / ' + d.details + (d.response ? ' (HTTP ' + d.response.code + ')' : ''));
+        if (!snDiagOnce && d.details === 'fragLoadError' && d.frag && d.frag.url) {
+          snDiagOnce = true;
+          try {
+            const r = await fetch(d.frag.url, { cache: 'no-store' });
+            const body = r.ok ? '' : (await r.text()).slice(0, 160);
+            show('🔎 المقطع ' + d.frag.url.slice(-70) + '\n→ ' + r.status + (body ? ' | ' + body : ''));
+          } catch (err) { show('🔎 تعذر إعادة طلب المقطع: ' + err.message); }
+        }
+      });
+      snHls.loadSource(link); snHls.attachMedia(v); v.muted = true; v.play().catch(() => {});
+    } else if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = link; v.play().catch(() => {}); }
+    else m.textContent = 'المتصفح ما يدعم HLS';
+  };
+  if (window.Hls) return start();
+  const sc = document.createElement('script');
+  sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js';
+  sc.onload = start; sc.onerror = () => { m.textContent = 'تعذر تحميل مكتبة التشغيل'; };
+  document.head.appendChild(sc);
+}
+async function snTest(btn){
+  const msg = document.getElementById('snTestMsg');
+  const link = document.getElementById('snLink').textContent;
+  msg.textContent = 'جاري الاختبار...';
+  try {
+    const res = await fetch(link, { cache: 'no-store' });
+    const text = await res.text();
+    if (!res.ok) {
+      const own = link.includes('/mh/') && text ? text.slice(0, 200) + '\n' : '';
+      msg.textContent = `❌ ${own || 'المصدر رجّع ' + res.status + '.\n'}` + (res.status === 403 ? 'الرابط غالبًا منتهي — جب رابط جديد من المصدر.' : (own ? '' : text.slice(0, 200)));
+      return;
+    }
+    if (!text.trimStart().startsWith('#EXTM3U')) { msg.textContent = '⚠️ الرد جاء لكنه مو قائمة HLS:\n' + text.slice(0, 200); return; }
+    const video = (text.match(/#EXT-X-STREAM-INF/g) || []).length;
+    const audio = (text.match(/#EXT-X-MEDIA:TYPE=AUDIO/g) || []).length;
+    msg.textContent = `✅ يشتغل! الجودات: ${video} — الصوتيات: ${audio}\nجاري فحص المقاطع...`;
+    if (link.includes('/mh/')) { const rep = await snDeepTest(link, text); msg.textContent = `✅ الجودات: ${video} — الصوتيات: ${audio}\n` + rep; }
+  } catch (e) { msg.textContent = '❌ تعذر الوصول للريلاي — تأكد إنه منشور على Vercel والدومين صحيح. ' + e.message; }
+}
+snRenderOps();
+
   });
 }
 // تجديد: يرجّع الرابط يشتغل على الأكشن الحالي (بعد ما كان مطفي). يعيد تسجيل المصدر/الاسم المحفوظ + الرابط الثابت.
