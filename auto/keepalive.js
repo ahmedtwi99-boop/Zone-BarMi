@@ -36,7 +36,7 @@ async function dispatchNext() {
   const r = await L.req(`${GH}/repos/${L.REPO}/actions/workflows/${encodeURIComponent(WORKFLOW)}/dispatches`, {
     method: 'POST',
     headers: { authorization: `Bearer ${L.E.GH_PAT}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'content-type': 'application/json' },
-    body: JSON.stringify({ ref: L.REF, inputs: { chain: String(L.CHAIN + 1), max_chain: String(L.MAX_CHAIN), ...(L.E.AUTO_RENEW_MIN ? { renew_after_min: String(L.E.AUTO_RENEW_MIN) } : {}) } }),
+    body: JSON.stringify({ ref: L.REF, inputs: { ...(WORKFLOW.includes('sin') && L.E.CLIENT_IP ? { client_ip: L.E.CLIENT_IP } : {}), chain: String(L.CHAIN + 1), max_chain: String(L.MAX_CHAIN), ...(L.E.AUTO_RENEW_MIN ? { renew_after_min: String(L.E.AUTO_RENEW_MIN) } : {}) } }),
   }, 20000);
   return r;
 }
