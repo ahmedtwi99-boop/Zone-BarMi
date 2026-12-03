@@ -549,7 +549,91 @@
     <div class="hint" style="margin-top:6px">«قِس من جوالي» يجلب القائمة والمقطع من الرابط ويبيّن وقت المصدر ووقت وصوله لك. «قِس كل الجودات» يجلب مقطع من كل جودة ويقارن السرعة اللي تحتاجها بالسرعة اللي وصلتك (يستهلك بيانات: عدة ميغابايت). «إحصائيات النفق» آخر 30 دقيقة من الأكشن (يشتغل مع النفق فقط).</div>
   </div>
 </div>
-<div id="relaySubSin" style="display:none"><iframe src="sin.html" title="سين" style="width:100%;height:1400px;border:0;border-radius:14px"></iframe></div>
+<div id="relaySubSin" style="display:none">
+  <div class="card">
+    <h3><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"/></svg> تمرير رابط عبر دومينك</h3>
+    <div class="hint" style="line-height:1.9">
+      الصق الرابط واضغط الزر، وبيطلع لك رابط جديد يشتغل بأي مشغّل.
+    </div>
+
+    <label class="f">شغّل الريلاي على</label>
+    <select id="rlHostS">
+      <option value="vercel">Cloudflare Worker — دائم (بدون أكشن)</option>
+      <option value="gh">GitHub — الأكشن + النفق (لازم الأكشن شغّال)</option>
+      <option value="short">رابط قصير باسم — الأكشن + النفق (يخفي المصدر)</option>
+    </select>
+    <div id="rlGhHintS" class="hint" style="display:none; margin-top:6px; line-height:1.8">
+      يشتغل ما دام الأكشن شغّال. إذا أعدت تشغيله، أنشئ الرابط من جديد. لروابط mpd لازم <b>SEAL_SECRET</b> في GitHub.
+      <span id="rlShortHintS" style="display:none"><br>الرابط القصير يطلع مثل <span dir="ltr">/live/match1-k7x9/master.m3u8</span>، ما يظهر فيه المصدر ولا التوكن. ينحفظ لين ينتهي الأكشن، ولمصادر <span dir="ltr">smarter.majedcss.site/live</span> فقط (غيرها يطلع رابط عادي).</span>
+    </div>
+
+    <div id="rlBaseBoxS">
+      <label class="f">دومين الريلاي حقك (مرة وحدة بس) — مثال: https://zone-barmi.vercel.app</label>
+      <input id="rlBaseS" dir="ltr" placeholder="https://zone-barmi-relay.<حسابك>.workers.dev">
+    </div>
+
+    <label class="f">اسم الرابط (حروف إنجليزية/أرقام/شرطة — يظهر بالعمليات)</label>
+    <input id="rlNameS" dir="ltr" placeholder="match1">
+
+    <label class="f">رابط المصدر (m3u8 / master.css / mpd ...)</label>
+    <input id="rlUrlS" dir="ltr" placeholder="https://...">
+
+    <label class="f">مفاتيح ClearKey (اختياري — لروابط mpd المشفّرة) — سطر لكل مفتاح: kid:key</label>
+    <textarea id="rlKeysS" rows="2" dir="ltr" placeholder="kid:key"></textarea>
+    <div class="hint">مع المفاتيح يطلع رابط HLS مفكوك، والرابط الأصلي ما يظهر.</div>
+    <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rlHopS" style="width:auto;margin:0"> يحتاج ترمكس (إيبي بيتي) — لروابط mpd فقط. بدونه الرابط ما يمر على جوالك أبدًا</label>
+    <input id="rlPwS" type="password" dir="ltr" placeholder="SEAL_SECRET (كلمة سر الختم: من Vercel أو من أسرار GitHub) — لروابط mpd فقط" style="margin-top:6px">
+
+    <details style="margin:10px 0">
+      <summary class="hint" style="cursor:pointer">خيارات متقدمة (ما تحتاجها عادةً)</summary>
+      <label class="f">Referer — معبّى تلقائيًا بالقيمة اللي اشتغلت معك، لا تغيّره</label>
+      <input id="rlRefS" dir="ltr" value="https://live.xn----zmcaegc7cl3msazv.com/">
+      <label class="f">Origin — اختياري، لو تركته فاضي ينأخذ من الـ Referer</label>
+      <input id="rlOriginS" dir="ltr" placeholder="https://live.example.com">
+    </details>
+
+    <button>إنشاء الرابط</button>
+
+    <div id="rlOutS" style="display:none; margin-top:14px">
+      <label class="f">رابطك الجديد</label>
+      <span class="link-line" id="rlLinkS" dir="ltr"></span>
+      <div class="row">
+        <button class="ghost">📋 نسخ</button>
+        <button class="ghost">🧪 اختبار</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="ghost">▶️ تشغيل هنا (يعرض الخطأ الحقيقي)</button></div>
+      <video id="rlVideoS" controls playsinline muted style="display:none;width:100%;margin-top:10px;border-radius:12px;background:#000"></video>
+      <div id="rlPlayMsgS" class="hint" style="margin-top:8px; white-space:pre-wrap"></div>
+      <div id="rlTestMsgS" class="hint" style="margin-top:10px; white-space:pre-wrap"></div>
+    </div>
+
+    <div class="hint" style="margin-top:14px; line-height:1.9">
+      ⚠️ الرابط ينتهي مع توكن المصدر (غالبًا ~3 ساعات) — بعدها جب رابط جديد وكرر.
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="card-head">
+      <h3>العمليات الممررة <span id="rlCountS" class="hint" style="margin:0"></span></h3>
+      <button class="ghost small" type="button">🔄 فحص الكل</button>
+    </div>
+    <div id="rlOpsS" class="hint" style="line-height:1.9">—</div>
+    <div class="hint" style="margin-top:8px">الحذف يشيله من القائمة بس، والرابط يبقى يشتغل لين ينتهي توكن المصدر.</div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="card-head"><h3>قياس سرعة الجلب</h3></div>
+    <label class="f">الرابط الممرر</label>
+    <select id="rlMeasSelS"></select>
+    <div class="row" style="margin-top:8px; gap:8px">
+      <button type="button">⏱ قِس من جوالي</button>
+      <button class="ghost" type="button">📊 إحصائيات النفق</button>
+      <button class="ghost" type="button">📶 قِس كل الجودات</button>
+    </div>
+    <div id="rlMeasOutS" class="hint" style="margin-top:10px; white-space:pre-wrap; line-height:1.9" dir="auto"></div>
+    <div class="hint" style="margin-top:6px">«قِس من جوالي» يجلب القائمة والمقطع من الرابط ويبيّن وقت المصدر ووقت وصوله لك. «قِس كل الجودات» يجلب مقطع من كل جودة ويقارن السرعة اللي تحتاجها بالسرعة اللي وصلتك (يستهلك بيانات: عدة ميغابايت). «إحصائيات النفق» آخر 30 دقيقة من الأكشن (يشتغل مع النفق فقط).</div>
+  </div>
+</div>
 </div>
 
 <!-- ===================== تبويب: فك HEVC ===================== -->
