@@ -28,7 +28,9 @@ function mount(app) {
     published: false,        // نشرنا الروابط الثابتة مرة على الأقل (هذا السيرفر هو الأساسي)
     lastHash: '', lastSyncFail: 0, lastStatusAt: 0, done: false, publishTimer: null,
   };
-  const stableOf = (name) => HIDE_PTR ? `${L.pagesBase()}/?p=${name}` : `${L.pagesBase()}/ptr/${name}.json`;
+  // تبويب سين: مجلد روابط ثابتة منفصل، عشان ما يمسح/يكتب على روابط التمرير العادي
+  const PTR_DIR = process.env.SIN_TAB === 'true' ? 'ptr-sin' : 'ptr';
+  const stableOf = (name) => HIDE_PTR ? `${L.pagesBase()}/?p=${name}` : `${L.pagesBase()}/${PTR_DIR}/${name}.json`;
   const relayNames = () => globalThis.__relayNames || (globalThis.__relayNames = new Map());
   const relayUps = () => globalThis.__relayUps || (globalThis.__relayUps = new Map());
   const decodeJobs = () => { try { return require('../decode')._internal.jobs; } catch (_) { return new Map(); } };
@@ -83,7 +85,7 @@ function mount(app) {
     const files = [];
     const names = [];
     for (const [name, p] of st.pointers) {
-      const rel = `docs/ptr/${name}.json`;
+      const rel = `docs/${PTR_DIR}/${name}.json`;
       if (HIDE_PTR) { if (fs.existsSync(path.join(L.ROOT, rel))) files.push({ path: rel, content: null }); }   // يمسح أي ملف ممرر قديم (فيه الرابط الكامل)
       else files.push({ path: rel, content: JSON.stringify({ name, url: st.tunnel + p.path, updatedAt: new Date().toISOString(), chain: L.CHAIN }, null, 2) + '\n' });
       names.push(name);
@@ -265,7 +267,7 @@ function mount(app) {
   app.delete('/api/pointer/:name', auth, async (req, res) => {
     const name = String(req.params.name || '');
     if (!st.pointers.delete(name)) return res.status(404).json({ error: 'غير موجود' });
-    const rel = `docs/ptr/${name}.json`;
+    const rel = `docs/${PTR_DIR}/${name}.json`;
     const r = fs.existsSync(path.join(L.ROOT, rel)) ? await L.gitPublish([{ path: rel, content: null }], `حذف رابط ثابت ${name} [skip ci]`) : { ok: true };
     L.tg(r.ok ? `🗑️ انحذف الرابط الثابت: ${name}` : `⚠️ انحذف من السيرفر لكن فشل حذف ملفه من الصفحة: ${name}`);
     res.json({ ok: true });
