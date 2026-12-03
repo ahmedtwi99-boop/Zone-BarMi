@@ -195,7 +195,7 @@ async function triggerMiniAppTranscode(fullStreamUrl, matchLabel, qualities, clu
  *  الثابت) عشان يضيف رابط master.m3u8 الحالي لكل نادي — بدون هذا، الـ Worker
  *  (زي https://zone-barmi.ahmedtitr8.workers.dev) ما يقدر يعرف رابط تعدد الجودات
  *  المؤقت أصلاً، فما فيه طريقة يعمل لها رابط ثابت. */
-const CURRENT_STREAM_JSON_PATH = path.join(__dirname, 'docs', 'current-stream.json');
+const CURRENT_STREAM_JSON_PATH = path.join(__dirname, 'docs', process.env.SIN_TAB === 'true' ? 'sin-stream.json' : 'current-stream.json');
 
 function updateMultiQualityStatus(club, masterUrl /* null = احذف الإدخال */) {
   let data;
