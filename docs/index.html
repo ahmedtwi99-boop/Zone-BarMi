@@ -561,7 +561,6 @@
 
     <label class="f">شغّل الريلاي على</label>
     <select id="snHost" onchange="snHostChange()">
-      <option value="vercel">Cloudflare Worker — دائم (بدون أكشن)</option>
       <option value="gh">GitHub — الأكشن + النفق (لازم الأكشن شغّال)</option>
       <option value="short">رابط قصير باسم — الأكشن + النفق (يخفي المصدر)</option>
     </select>
@@ -1058,7 +1057,7 @@ const snOriginInput = document.getElementById('snOrigin');
 snOriginInput.value = localStorage.getItem('zbm_sn_origin') || '';
 document.getElementById('snPw').value = localStorage.getItem('zbm_sn_pw') || '';
 const snHostSel = document.getElementById('snHost');
-snHostSel.value = ['gh', 'short'].includes(localStorage.getItem('zbm_sn_host')) ? localStorage.getItem('zbm_sn_host') : 'vercel';
+snHostSel.value = ['gh', 'short'].includes(localStorage.getItem('zbm_sn_host')) ? localStorage.getItem('zbm_sn_host') : 'gh';
 function snHostChange(){
   const gh = snHostSel.value !== 'vercel';
   localStorage.setItem('zbm_sn_host', snHostSel.value);
