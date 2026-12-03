@@ -108,6 +108,7 @@ function create(opts = {}) {
     if (now - s.first > 10 * MIN) { s.n = 0; s.first = now; }
     s.n++;
     slog('auth_fail', ip, why);
+    if (process.env.ZB_BAN_ENABLED !== '1') return;   // الحظر موقوف افتراضيًا (يُفعّل فقط لو ZB_BAN_ENABLED=1)
     if (s.n >= 5 && s.until < now) {
       const mins = Math.min(15 * 2 ** s.level, 24 * 60);
       s.until = now + mins * MIN; s.level++; s.n = 0; s.first = now;
@@ -195,7 +196,7 @@ function create(opts = {}) {
       let x = misses.get(ip);
       if (!x || t - x.first > 10 * MIN) { x = { names: new Set(), first: t, until: 0 }; misses.set(ip, x); if (misses.size > 20000) for (const k of misses.keys()) { misses.delete(k); break; } }
       x.names.add(p.split('/').slice(0, p.startsWith('/api/') ? 4 : 3).join('/'));
-      if (x.names.size >= 15 && x.until < t) {
+      if (process.env.ZB_BAN_ENABLED === '1' && x.names.size >= 15 && x.until < t) {
         x.until = t + 15 * MIN; x.names = new Set(); x.first = t;
         slog('name_guessing_blocked', ip);
         try { notify(`🚨 حماية: العنوان ${ip} يخمّن أسماء الروابط الثابتة، تم إيقافه 15 دقيقة.`); } catch (_) {}
