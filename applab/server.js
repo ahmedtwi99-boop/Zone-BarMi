@@ -7,6 +7,7 @@ const { execFile, spawn } = require('child_process');
 
 const KEY = process.env.API_KEY || '';
 const VNCPASS = process.env.VNCPASS || '';
+const desk = require('./desktop');
 const SDK = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '/usr/local/lib/android/sdk';
 const ADB = process.env.ADB || path.join(SDK, 'platform-tools', 'adb');
 const L = '/tmp/lab';
@@ -212,12 +213,7 @@ app.post('/api/lab/launch', express.json(), async (req, res) => {
 
 // فتح رابط موقع (صفحة المباراة) في متصفح الجهاز الافتراضي. الطلبات تمر على mitmproxy فيترصد رابط البث
 // وهو مربوط بآي بي الأكشن (مو بآي بي جوالك). بعدها يطلع في "الروابط المرصودة" مع هيدرزه الحقيقية.
-let chromeMode = null; // الوضع الحالي لكروم: mobile أو win / mac / linux
-const DESK_UA = {
-  win: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-  linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-};
+let chromeReady = false; // هل تخطينا شاشة الترحيب في كروم الجوال
 async function pickBrowser() {
   for (const p of ['com.android.chrome', 'org.mozilla.firefox', 'com.android.browser', 'org.chromium.webview_shell']) {
     const r = await adb(['shell', 'pm', 'path', p]);
@@ -228,22 +224,23 @@ async function pickBrowser() {
 app.post('/api/lab/open-url', express.json(), async (req, res) => {
   const url = String((req.body && req.body.url) || '').trim();
   if (!/^https?:\/\/[^\s'"`\\\x00-\x1f]{3,2000}$/i.test(url)) return res.status(400).json({ error: 'رابط غير صحيح (لازم يبدأ بـ http:// أو https://).' });
-  if (readState().stage !== 'ready') return res.status(409).json({ error: 'الجهاز لسا يتجهز، انتظر لين يصير جاهز.' });
-  // وضع متصفح الحاسوب: نغيّر هوية المتصفح (User-Agent) لويندوز/ماك/لينكس
-  const desktop = !!(req.body && req.body.desktop);
-  const uaKey = desktop ? (DESK_UA[req.body.ua] ? req.body.ua : 'win') : 'mobile';
-  const pkg = await pickBrowser();
-  if (desktop && pkg !== 'com.android.chrome') {
-    return res.status(400).json({ error: 'وضع متصفح الحاسوب يحتاج كروم داخل الجهاز' + (pkg ? ' (الموجود: ' + pkg + ')' : ' (ما لقيت متصفح)') + '. ثبّت كروم x86_64 من تبويب التطبيقات ثم جرّب.' });
+  // وضع الحاسوب: كروم حقيقي على جهاز الأكشن (ما يحتاج المحاكي)
+  if (req.body && req.body.desktop) {
+    if (req.body.clear) fs.writeFileSync(FLOWS, '');
+    try {
+      const mode = await desk.open(new URL(url).href, String(req.body.ua || 'real'));
+      return res.json({ ok: true, browser: 'Google Chrome (حاسوب)', mode });
+    } catch (e) { return res.status(500).json({ error: 'ما قدرت أفتح متصفح الحاسوب: ' + String(e.message || e) }); }
   }
+  if (readState().stage !== 'ready') return res.status(409).json({ error: 'الجهاز لسا يتجهز، انتظر لين يصير جاهز.' });
+  const pkg = await pickBrowser();
   if (req.body && req.body.clear) fs.writeFileSync(FLOWS, '');
-  // كروم: نتخطى شاشة الترحيب (تعطّل الفتح أول مرة) ونحدّد الهوية (جوال أو حاسوب). لو الوضع تغيّر نعيد تشغيل كروم ليقرأ الأعلام.
-  if (pkg === 'com.android.chrome' && chromeMode !== uaKey) {
-    let flags = '_ --disable-fre --no-first-run --no-default-browser-check';
-    if (desktop) flags += ' --disable-features=UserAgentClientHint --user-agent="' + DESK_UA[uaKey] + '"';
+  // كروم الجوال: نتخطى شاشة الترحيب (تعطّل الفتح أول مرة)
+  if (pkg === 'com.android.chrome' && !chromeReady) {
+    const flags = '_ --disable-fre --no-first-run --no-default-browser-check';
     await adb(['shell', `echo '${flags}' > /data/local/tmp/chrome-command-line && chmod 755 /data/local/tmp/chrome-command-line && am set-debug-app --persistent com.android.chrome`]);
     await adb(['shell', 'am', 'force-stop', 'com.android.chrome']);
-    chromeMode = uaKey;
+    chromeReady = true;
   }
   // الرابط بين علامتي اقتباس مفردة عشان & و ? ما يفسّرها شيل الجهاز (الـ regex فوق يمنع ' نفسها)
   const cmd = `am start -a android.intent.action.VIEW -d '${url}'` + (pkg ? ` -p ${pkg}` : '');
@@ -251,7 +248,7 @@ app.post('/api/lab/open-url', express.json(), async (req, res) => {
   if (!r.ok || /Error|Exception|unable to resolve/i.test(r.out)) {
     return res.status(500).json({ error: 'ما قدرت أفتح الرابط: ' + r.out.slice(0, 200) + (pkg ? '' : ' (ما لقيت متصفح بالجهاز، ثبّت APK متصفح x86_64 من الأعلى ثم جرّب).') });
   }
-  res.json({ ok: true, browser: pkg || 'الافتراضي', mode: uaKey });
+  res.json({ ok: true, browser: pkg || 'الافتراضي', mode: 'mobile' });
 });
 
 // تمرير رابط مرصود من نفس الجهاز: يسجّله بالريلاي المحلي (Referer/Origin اللي أرسلها المشغّل الحقيقي)،
