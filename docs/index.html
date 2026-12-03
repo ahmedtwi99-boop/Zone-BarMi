@@ -415,19 +415,19 @@
 
   <div class="card rsub rsub-labdesk">
     <div class="card-head"><h3>🖥️ متصفح حاسوب</h3></div>
-    <div class="hint" style="line-height:1.9">للمواقع اللي ما تفتح إلا على الحاسوب. الجهاز يفتح الرابط بكروم بهوية <b>حاسوب</b> (ويندوز/ماك/لينكس) بدل الجوال، ويرصد رابط البث مثل وضع المواقع العادي. أول مرة أو عند تغيير النظام يعيد تشغيل كروم تلقائيًا.</div>
+    <div class="hint" style="line-height:1.9">للمواقع اللي ما تفتح إلا على الحاسوب. هذا <b>Google Chrome حقيقي</b> على جهاز الأكشن (لينكس) بشاشة حاسوب مستقلة عن الجوال، ويرصد رابط البث مع هيدرزه. ما يحتاج تنتظر جهاز الجوال يجهز.</div>
     <label class="f">رابط صفحة الموقع</label>
     <input id="labDeskUrl" dir="ltr" placeholder="https://...">
     <label class="f">نظام الحاسوب</label>
     <select id="labDeskUa">
-      <option value="win">Windows — Chrome</option>
-      <option value="mac">Mac — Chrome</option>
-      <option value="linux">Linux — Chrome</option>
+      <option value="real">الأصلي — Linux Chrome (الأفضل)</option>
+      <option value="win">هوية Windows</option>
+      <option value="mac">هوية Mac</option>
     </select>
     <label class="chk"><input type="checkbox" id="labDeskClear" checked>امسح القائمة قبل الفتح</label>
     <button onclick="labOpenDesk(this)" style="margin-top:12px">افتح كحاسوب وارصد الرابط</button>
     <div id="labDeskMsg" class="hint"></div>
-    <div class="hint" style="line-height:1.9">لو الصفحة تحتاج ضغطة تشغيل، افتح الشاشة من تحت واضغط. وبعد ما يطلع الرابط في "الروابط المرصودة" استخدم <b>مرّر من الجهاز</b>.</div>
+    <div class="hint" style="line-height:1.9">لو الصفحة تحتاج ضغطة تشغيل، افتح الشاشة من تحت (وأنت في تبويب الحاسوب تطلع لك شاشة الحاسوب) واضغط. وبعد ما يطلع الرابط في "الروابط المرصودة" استخدم <b>مرّر من الجهاز</b>.</div>
   </div>
 
   <div class="card">
@@ -1936,6 +1936,7 @@ async function labOpenSite(btn){
   });
 }
 function labSub(name){
+  document.getElementById('labScreenBox').innerHTML = '';
   document.querySelectorAll('#panel-lab .subtab').forEach(t => t.classList.toggle('on', t.dataset.sub === name));
   document.querySelectorAll('#panel-lab .rsub').forEach(c => c.classList.toggle('on', c.classList.contains('rsub-lab' + name)));
 }
@@ -1945,10 +1946,10 @@ async function labOpenDesk(btn){
   if (!/^https?:\/\//i.test(url)){ msg.textContent = 'الصق رابط الصفحة كامل (يبدأ بـ https://).'; return; }
   await withBtn(btn, async () => {
     try{
-      msg.textContent = 'جاري الفتح كحاسوب (أول مرة يعيد تشغيل كروم)...';
+      msg.textContent = 'جاري الفتح في متصفح الحاسوب...';
       const { data } = await labCall('/api/lab/open-url', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url, desktop: true, ua: document.getElementById('labDeskUa').value, clear: document.getElementById('labDeskClear').checked }) });
-      msg.textContent = '✅ انفتح بوضع الحاسوب (' + data.mode + '). انتظر الصفحة تحمّل، والرابط يطلع تحت في "الروابط المرصودة" تلقائيًا.';
+      msg.textContent = '✅ انفتح في ' + data.browser + '. اعرض الشاشة من تحت، انتظر الصفحة تحمّل، والرابط يطلع تحت في "الروابط المرصودة" تلقائيًا.';
       document.getElementById('labKind').value = 'stream';
       const au = document.getElementById('labAuto'); if (!au.checked){ au.checked = true; labAutoToggle(); }
       setTimeout(labFlows, 4000);
@@ -1986,11 +1987,12 @@ async function labScreen(inline){
   const box = document.getElementById('labScreenBox');
   try{
     const { data, ptr } = await labCall('/api/lab/status');
-    const url = `${ptr.screenUrl}/vnc.html?autoconnect=true&resize=scale&reconnect=true&password=${encodeURIComponent(data.vncPass)}`;
+    const isDesk = !!document.querySelector('#panel-lab .subtab.on[data-sub="desk"]');
+    const url = `${ptr.screenUrl}/vnc.html?autoconnect=true&resize=scale&reconnect=true&path=${encodeURIComponent('websockify?token=' + (isDesk ? 'desk' : 'phone'))}&password=${encodeURIComponent(data.vncPass)}`;
     if (!inline){ window.open(url, '_blank'); return; }
     box.innerHTML = '';
     const fr = document.createElement('iframe');
-    fr.src = url; fr.style.cssText = 'width:100%;aspect-ratio:9/16;max-height:85vh;margin:12px auto 0;display:block;border:0;border-radius:10px;background:#000';
+    fr.src = url; fr.style.cssText = 'width:100%;aspect-ratio:' + (isDesk ? '16/9' : '9/16') + ';max-height:85vh;margin:12px auto 0;display:block;border:0;border-radius:10px;background:#000';
     box.appendChild(fr);
   }catch(e){ box.textContent = e.message; }
 }
