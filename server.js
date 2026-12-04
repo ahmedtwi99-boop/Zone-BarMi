@@ -1556,9 +1556,14 @@ app.post('/api/relay/upstream', requireApiKey, (req, res) => {
   let og = '';
   if (ogIn) { try { og = new URL(ogIn).origin; } catch (_e) { return res.status(400).json({ error: 'Origin غير صالح' }); } }
   const ogs = (globalThis.__relayUpsOrigin = globalThis.__relayUpsOrigin || new Map());
+  // User-Agent مخصص للمصدر (اختياري): فاضي = الافتراضي (جوال أندرويد كروم)
+  const uaIn = String((req.body && req.body.hdrUA) || '').trim();
+  if (uaIn && (uaIn.length > 300 || /[\u0000-\u001f\u007f]/.test(uaIn))) return res.status(400).json({ error: 'User-Agent غير صالح (سطر واحد، أقل من 300 حرف)' });
+  const uas = (globalThis.__relayUpsUA = globalThis.__relayUpsUA || new Map());
   if (og) ogs.set(o, og); else ogs.delete(o);
+  if (uaIn) uas.set(o, uaIn); else uas.delete(o);
   relayUps.set(o, r);
-  res.json({ ok: true, origin: o, ref: r, hdrOrigin: og || undefined });
+  res.json({ ok: true, origin: o, ref: r, hdrOrigin: og || undefined, hdrUA: uaIn || undefined });
 });
 // ريلاي التمرير (/relay و /mh) — نفس كود Vercel، يشتغل هنا على الأكشن عبر النفق
 require('./relay-bridge').mount(app);
