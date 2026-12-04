@@ -36,7 +36,7 @@ async function dispatchNext() {
   const r = await L.req(`${GH}/repos/${L.REPO}/actions/workflows/${encodeURIComponent(WORKFLOW)}/dispatches`, {
     method: 'POST',
     headers: { authorization: `Bearer ${L.E.GH_PAT}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', 'content-type': 'application/json' },
-    body: JSON.stringify({ ref: L.REF, inputs: { ...(WORKFLOW.includes('sin') && L.E.CLIENT_IP ? { client_ip: L.E.CLIENT_IP } : {}), chain: String(L.CHAIN + 1), max_chain: String(L.MAX_CHAIN), ...(L.E.AUTO_RENEW_MIN ? { renew_after_min: String(L.E.AUTO_RENEW_MIN) } : {}) } }),
+    body: JSON.stringify({ ref: L.REF, inputs: { ...(WORKFLOW.includes('sin') && L.E.CLIENT_IP ? { client_ip: L.E.CLIENT_IP } : {}), ...(WORKFLOW.includes('sin') && L.E.SIN_HOP_INPUT ? { hop: L.E.SIN_HOP_INPUT } : {}), ...(WORKFLOW.includes('sin') && L.E.SIN_ENFORCE_IP ? { enforce_ip: L.E.SIN_ENFORCE_IP } : {}), ...(WORKFLOW.includes('sin') && L.E.SIN_HOP_SCOPE ? { hop_scope: L.E.SIN_HOP_SCOPE } : {}), chain: String(L.CHAIN + 1), max_chain: String(L.MAX_CHAIN), ...(L.E.AUTO_RENEW_MIN ? { renew_after_min: String(L.E.AUTO_RENEW_MIN) } : {}) } }),
   }, 20000);
   return r;
 }
