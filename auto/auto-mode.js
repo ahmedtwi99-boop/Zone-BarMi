@@ -50,6 +50,7 @@ function mount(app) {
       version: 1, at: now,
       relayNames: [...relayNames().entries()].filter(([, v]) => v && v.exp > now).map(([id, v]) => ({ id, v })),
       relayUps: [...relayUps().entries()],
+      relayUpsHdr: [...relayUps().keys()].map((o) => [o, { og: (globalThis.__relayUpsOrigin && globalThis.__relayUpsOrigin.get(o)) || '', ua: (globalThis.__relayUpsUA && globalThis.__relayUpsUA.get(o)) || '' }]).filter(([, h]) => h.og || h.ua),   // Origin وUser-Agent المخصصين لكل مصدر
       decode: [...decodeJobs().values()].filter((j) => !j.stopped).map((j) => ({ id: j.id, url: jobUrl(j), qualities: j.wanted, ref: j.ref || '', path: jobPath(j) })),
       pointers: [...st.pointers.entries()].map(([name, p]) => ({ name, path: p.path, src: p.src })),
     };
@@ -65,6 +66,11 @@ function mount(app) {
       st.seenRelay.add(it.id);
     }
     for (const [o, r] of (s.relayUps || [])) { relayUps().set(o, r); rep.relayUps++; }
+    for (const [o, h] of (s.relayUpsHdr || [])) {
+      if (!h) continue;
+      if (h.og) (globalThis.__relayUpsOrigin = globalThis.__relayUpsOrigin || new Map()).set(o, h.og);
+      if (h.ua) (globalThis.__relayUpsUA = globalThis.__relayUpsUA || new Map()).set(o, h.ua);
+    }
     for (const d of (s.decode || [])) {
       const cur = decodeJobs().get(d.id);
       if (cur && !cur.stopped) { rep.decode.push({ id: d.id, status: 'already' }); st.seenDecode.add(d.id); continue; }
