@@ -497,12 +497,22 @@
     <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rlHop" style="width:auto;margin:0"> يحتاج ترمكس (إيبي بيتي) — لروابط mpd فقط. بدونه الرابط ما يمر على جوالك أبدًا</label>
     <input id="rlPw" type="password" dir="ltr" placeholder="SEAL_SECRET (كلمة سر الختم: من Vercel أو من أسرار GitHub) — لروابط mpd فقط" style="margin-top:6px">
 
-    <details style="margin:10px 0">
+    <datalist id="uaList">
+  <option value="Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36">
+  <option value="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36">
+  <option value="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1">
+  <option value="VLC/3.0.20 LibVLC/3.0.20">
+  <option value="ExoPlayer">
+  <option value="okhttp/4.12.0">
+</datalist>
+<details style="margin:10px 0">
       <summary class="hint" style="cursor:pointer">خيارات متقدمة (ما تحتاجها عادةً)</summary>
       <label class="f">Referer — معبّى تلقائيًا بالقيمة اللي اشتغلت معك، لا تغيّره</label>
       <input id="rlRef" dir="ltr" value="https://live.xn----zmcaegc7cl3msazv.com/">
       <label class="f">Origin — اختياري، لو تركته فاضي ينأخذ من الـ Referer</label>
       <input id="rlOrigin" dir="ltr" placeholder="https://live.example.com">
+      <label class="f">User-Agent — اختياري، لو تركته فاضي يستخدم الافتراضي (كروم جوال)</label>
+      <input id="rlUA" dir="ltr" list="uaList" placeholder="Mozilla/5.0 (Linux; Android 13) ... أو VLC/3.0.20 LibVLC/3.0.20">
     </details>
 
     <button onclick="rlCreate(this)">إنشاء الرابط</button>
@@ -850,6 +860,8 @@ const rlRefInput = document.getElementById('rlRef');
 rlRefInput.value = localStorage.getItem('zbm_rl_ref') || rlRefInput.value;
 const rlOriginInput = document.getElementById('rlOrigin');
 rlOriginInput.value = localStorage.getItem('zbm_rl_origin') || '';
+const rlUAInput = document.getElementById('rlUA');
+rlUAInput.value = localStorage.getItem('zbm_rl_ua') || '';
 document.getElementById('rlPw').value = localStorage.getItem('zbm_rl_pw') || '';
 const rlHostSel = document.getElementById('rlHost');
 rlHostSel.value = ['gh', 'short'].includes(localStorage.getItem('zbm_rl_host')) ? localStorage.getItem('zbm_rl_host') : 'vercel';
@@ -951,7 +963,7 @@ async function rlRenewOp(name, btn){
         else link = base + (await apiCall('/api/relay/name', J({ name, url: src.url }))).data.path;
       } else if (old.pathname.startsWith('/u/')) {
         if (!src || !src.url) note = ' (ما عندي المصدر محفوظ — اصنعه من جديد مرة وحدة)';
-        else await apiCall('/api/relay/upstream', J({ origin: new URL(src.url).origin, ref: src.ref || '' }));
+        else await apiCall('/api/relay/upstream', J({ origin: new URL(src.url).origin, ref: src.ref || '', hdrOrigin: src.hdrOrigin || '', hdrUA: src.hdrUA || '' }));
       }
     } catch (e) { return done('❌ تعذر إعادة التسجيل: ' + e.message); }
     if (link === op.link && !note) return done('ℹ️ نفس الأكشن، ما احتاج تجديد');
@@ -1106,6 +1118,9 @@ async function rlCreate(btn){
   if (ref && !/^https?:\/\/\S+$/i.test(ref)) return showResult(false, 'الـ Referer لازم رابط كامل يبدأ بـ https://');
   localStorage.setItem('zbm_rl_ref', ref);
   localStorage.setItem('zbm_rl_origin', rlOriginInput.value.trim());
+  if (/[\r\n]/.test(rlUAInput.value)) return showResult(false, 'الـ User-Agent لازم يكون سطر واحد');
+  if (rlUAInput.value.trim().length > 300) return showResult(false, 'الـ User-Agent طويل (أقصى شي 300 حرف)');
+  localStorage.setItem('zbm_rl_ua', rlUAInput.value.trim());
   const keys = document.getElementById('rlKeys').value.split(/[\r\n,;]+/).map(x => x.trim()).filter(Boolean);
   const isMpd = keys.length > 0 || /\.mpd(\?|$)/i.test(url);
   let base;
@@ -1150,7 +1165,7 @@ async function rlCreate(btn){
   } else if (rlHostSel.value !== 'vercel') {
     // تمرير: سجّل المصدر مع الـReferer على السيرفر، والرابط = نفس المسار بدومينك فقط
     try {
-      await apiCall('/api/relay/upstream', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: u.origin, ref, hdrOrigin: rlOriginInput.value.trim() }) });
+      await apiCall('/api/relay/upstream', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: u.origin, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim() }) });
     } catch (e) { return showResult(false, 'تعذر تسجيل المصدر: ' + e.message); }
     link = base + (u.pathname.startsWith('/live/') ? '' : '/u/' + u.host) + u.pathname + u.search;
   } else {
@@ -1164,7 +1179,7 @@ async function rlCreate(btn){
     } catch (e) { shortNote = '⚠️ ما اشتغل الاسم القصير (' + e.message + ') — هذا الرابط العادي. '; }
   }
   document.getElementById('rlLink').textContent = link;
-  rlSaveOp(name, rlHostSel.value, link, { url, ref, keys: [], hop: false, mpd: false });
+  rlSaveOp(name, rlHostSel.value, link, { url, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim(), keys: [], hop: false, mpd: false });
   document.getElementById('rlOut').style.display = 'block';
   msg.textContent = shortNote + 'اضغط "اختبار" تتأكد إنه يشتغل، ثم "نسخ".';
 }
@@ -2030,7 +2045,7 @@ async function labFlows(){
         const b3 = document.createElement('button'); b3.className = 'small'; b3.textContent = 'تمرير ←';
         b3.onclick = () => {
           const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
-          set('rlUrl', r.url); set('rlRef', labHdr(r, 'referer')); set('rlOrigin', labHdr(r, 'origin'));
+          set('rlUrl', r.url); set('rlRef', labHdr(r, 'referer')); set('rlOrigin', labHdr(r, 'origin')); set('rlUA', labHdr(r, 'user-agent'));
           switchTab('relay');
         };
         act.append(b3);
