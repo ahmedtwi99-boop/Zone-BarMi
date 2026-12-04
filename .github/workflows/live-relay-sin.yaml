@@ -2,7 +2,9 @@ name: Live Stream Relay (Sin)
 
 # تبويب سين: نسخة معزولة من الوضع التلقائي.
 # - ما تكتب على docs/current-stream.json ولا تسوي handoff، فما تتصادم مع التمرير العادي.
-# - تاخذ الآي بي من المدخل client_ip وتتحقق منه قبل التشغيل.
+# - تاخذ الآي بي من المدخل client_ip، وكل الطلبات للمصدر تطلع من جهازك (hop) بهالآي بي فقط.
+#   (افتراضيًا القوائم بس من جهازك والمقاطع من الأكشن — hop_scope=all يمرّر كل شي من جهازك).
+#   قبل التشغيل يتأكد إن جهاز الـhop طالع فعلاً بنفس الآي بي، وإلا يوقف الأكشن.
 # - ملف الـworkflow منفصل: live-relay-auto.yaml و live-relay.yaml ما تنعدل.
 
 on:
@@ -11,6 +13,18 @@ on:
       client_ip:
         description: 'الآي بي العام اللي يطلب الفيديو (مثال: 46.184.19.57)'
         required: true
+      hop:
+        description: 'اختياري: رابط hop أو gist:ID لجهازك. لو تركته فاضي ياخذ سر EGRESS_HOPS'
+        required: false
+        default: ''
+      enforce_ip:
+        description: 'التزم بالآي بي (true = يوقف لو الجهاز طالع بآي بي ثاني). false للتجربة فقط'
+        required: false
+        default: 'true'
+      hop_scope:
+        description: 'manifest = القوائم والمفاتيح بس من جهازك (خفيف، الافتراضي) | all = كل المقاطع من جهازك (ثقيل)'
+        required: false
+        default: 'manifest'
       chain:
         description: 'رقم التجديد (لا تغيّره — يملأه الأكشن بنفسه)'
         default: '0'
@@ -86,7 +100,11 @@ jobs:
           IA_SECRET_KEY=${{ secrets.IA_SECRET_KEY }}
           SEAL_SECRET=${{ secrets.SEAL_SECRET }}
           HOP_KEY=${{ secrets.HOP_KEY }}
-          EGRESS_HOPS=${{ secrets.EGRESS_HOPS }}
+          EGRESS_HOPS=${{ inputs.hop || secrets.EGRESS_HOPS }}
+          SIN_HOP_INPUT=${{ inputs.hop }}
+          SIN_FORCE_HOP=${{ inputs.enforce_ip || 'true' }}
+          SIN_ENFORCE_IP=${{ inputs.enforce_ip || 'true' }}
+          SIN_HOP_SCOPE=${{ inputs.hop_scope || 'manifest' }}
           AUTO_MODE=true
           SIN_TAB=true
           SIN_NO_PUBLISH=true
@@ -98,6 +116,9 @@ jobs:
           AUTO_REPO=${{ github.repository }}
           AUTO_REF=${{ github.ref_name }}
           EOF
+
+      - name: Verify exit IP (لازم الطلعة من آي بيك)
+        run: node auto/verify-ip.js
 
       - name: Start local Telegram Bot API (رفع أجزاء حتى 2GB لتيليجرام)
         # اختياري: لو ما ضبطت TG_API_ID و TG_API_HASH بالـ Secrets يتخطى، والرفع يصير عبر الخادم الرسمي (حد 50MB للجزء)
