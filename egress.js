@@ -26,6 +26,8 @@ const net = require('net');
 const { Readable } = require('stream');
 
 const nativeFetch = globalThis.fetch.bind(globalThis);
+const FORCE_HOP = process.env.SIN_FORCE_HOP === 'true'; // يفعّله أكشن سين فقط
+const FORCE_ALL = FORCE_HOP && process.env.SIN_HOP_SCOPE === 'all';
 const ENABLED = process.env.EGRESS !== '0';
 const STAGGER = +process.env.EGRESS_STAGGER_MS || 1500;
 const TIMEOUT = +process.env.EGRESS_TIMEOUT_MS || 30000; // مهلة انتظار أول رد (قبل الطبقة ما كان فيه قطع مبكر، فلا نقطع المصدر البطيء)
@@ -269,17 +271,31 @@ function track(host, status, st) {
   }
 }
 
+
+// ترتيب الطرق لطلب واحد. الوضع العادي: hop بس لو اخترته للرابط. سين (SIN_FORCE_HOP): لازم فيه hop؛
+// القوائم (m3u8/mpd) والمفاتيح من جهازك فقط (طلبات صغيرة)، والمقاطع الثقيلة من الأكشن أول
+// ولو انرفضت ترجع لجهازك. SIN_HOP_SCOPE=all يجبر كل شي يمر على جهازك.
+function pickList(list, isManifest, wantHop) {
+  if (!wantHop) return list.filter((x) => !x.startsWith('hop:'));
+  const hops = list.filter((x) => x.startsWith('hop:')), rest = list.filter((x) => !x.startsWith('hop:'));
+  if (FORCE_HOP) {
+    if (!hops.length) throw new Error('سين: ما فيه جهاز (hop) شغّال — شغّل hop-agent على جهازك وتأكد من EGRESS_HOPS. ما أطلع من آي بي الأكشن عشان ما يخرب التوكن.');
+    if (isManifest || FORCE_ALL) return hops;
+    return [...rest, ...hops];
+  }
+  return isManifest ? [...hops, ...rest] : list; // الـ MPD أول شي من جوالك، والمقاطع من الأكشن أول
+}
+
 async function upFetch(input, init = {}) {
   const url = typeof input === 'string' ? input : String(input && input.url ? input.url : input);
   let u; try { u = new URL(url); } catch { return nativeFetch(input, init); }
   if (!ENABLED || !/^https?:$/.test(u.protocol) || init.body || u.hostname === 'localhost' || u.hostname === '127.0.0.1') return nativeFetch(input, init);
   // نذاكر الطريق الناجح لكل (دومين + نوع): الـ MPD/m3u8 نوع، والمقاطع والمفاتيح نوع ثاني. فلو الـ MPD احتاج جوالك، المقاطع تظل تجرّب الأكشن أول وما تروح لجوالك إلا لو انرفضت.
   const isManifest = /\.(mpd|m3u8?)$/i.test(u.pathname);
-  const wantHop = !!init.hop; // ترمكس خيار تختاره لكل رابط (زر بالصفحة)؛ بدونه ما يروح لجوالك أبدًا
+  const wantHop = !!init.hop || FORCE_HOP; // ترمكس خيار تختاره لكل رابط (زر بالصفحة)؛ بدونه ما يروح لجوالك أبدًا
   const st = stOf(u.hostname + (isManifest ? '|m' : '') + (wantHop ? '|h' : ''));
   let list = await strategies();
-  if (!wantHop) list = list.filter((x) => !x.startsWith('hop:'));
-  else if (isManifest) list = [...list.filter((x) => x.startsWith('hop:')), ...list.filter((x) => !x.startsWith('hop:'))]; // الـ MPD أول شي من جوالك، والمقاطع من الأكشن أول
+  list = pickList(list, isManifest, wantHop);
   let res;
   try {
     // المصدر اللي له طريق شغّال: نمشي عليه لحاله (بدون طلبات إضافية موازية للمصدر)، ولو فشل ندخل السباق على كل الطرق
@@ -332,4 +348,4 @@ function status() {
 
 if (ENABLED) globalThis.__upFetch = upFetch;
 
-module.exports = { upFetch, status, nativeFetch, runStrategy, ecsIps, directIps, ALL, strategies, hostInfo, myIps };
+module.exports = { pickList, upFetch, status, nativeFetch, runStrategy, ecsIps, directIps, ALL, strategies, hostInfo, myIps };
