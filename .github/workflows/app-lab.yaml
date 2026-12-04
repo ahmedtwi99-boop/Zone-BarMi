@@ -82,6 +82,75 @@ jobs:
           mkdir -p /tmp/lab/uploads
           echo '{"stage":"starting","detail":""}' > /tmp/lab/state.json
 
+      - name: Ensure server proxy (installs it over SSH if missing)
+        # يشتغل فقط لما تكتب آي بي يدوي. إذا البروكسي يرد ما يسوي شي.
+        # إذا ما رد وفيه SERVER_SSH_KEY: يدخل السيرفر ويثبّت tinyproxy ويشغّله بنفسه.
+        # إذا فشل أي شي هنا ما يوقف الـ workflow: الخطوة اللي بعده تفحص وتعطي الخطأ المعتاد.
+        if: ${{ inputs.proxy_ip != '' }}
+        env:
+          PROXY_IP: ${{ inputs.proxy_ip }}
+          PROXY_PORT: ${{ inputs.proxy_port }}
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          PORT="${PROXY_PORT:-8888}"
+          if ! [[ "$PROXY_IP" =~ ^[A-Za-z0-9._-]+$ ]] || ! [[ "$PORT" =~ ^[0-9]{1,5}$ ]]; then
+            echo "::warning::آي بي أو بورت غير صحيح، أتخطى التثبيت التلقائي"; exit 0
+          fi
+          probe() { curl -s -o /dev/null -m 15 -w '%{http_code}' -x "http://$PROXY_IP:$PORT" https://api.ipify.org || true; }
+          if [ "$(probe)" = "200" ]; then
+            echo "✅ البروكسي شغّال على السيرفر، ما يحتاج تثبيت"; exit 0
+          fi
+          echo "::warning::البروكسي $PROXY_IP:$PORT ما رد. أجرّب أثبّته عبر SSH"
+          if [ -z "$SSH_KEY" ]; then
+            echo "::warning::ما فيه سر SERVER_SSH_KEY، ما أقدر أثبّته تلقائيًا"; exit 0
+          fi
+          umask 077
+          KEYF="$RUNNER_TEMP/server_key"
+          printf '%s\n' "$SSH_KEY" > "$KEYF"
+          SSH_OPTS=(-i "$KEYF" -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=15 -o ServerAliveInterval=15)
+          # السيرفر ممكن يكون لسا يقوم (SSH ما فتح)، فنعيد المحاولة
+          OK=""
+          for i in $(seq 1 12); do
+            if ssh "${SSH_OPTS[@]}" "root@$PROXY_IP" true 2>/dev/null; then OK=1; break; fi
+            echo "SSH مو جاهز بعد ($i/12)"; sleep 15
+          done
+          if [ -z "$OK" ]; then
+            echo "::warning::ما قدرت أدخل السيرفر بـ SSH (المفتاح غير مسجّل على السيرفر أو السيرفر مطفي)"; exit 0
+          fi
+          ssh "${SSH_OPTS[@]}" "root@$PROXY_IP" bash -s -- "$PORT" <<'REMOTE' || echo "::warning::أمر التثبيت على السيرفر رجّع خطأ"
+          PORT="${1:-8888}"
+          export DEBIAN_FRONTEND=noninteractive
+          # ننتظر لين يخلص أي تثبيت شغّال (القفل اللي كان يفشل التثبيت وقت البناء)
+          if ! command -v tinyproxy >/dev/null 2>&1; then
+            for i in 1 2 3 4 5 6; do
+              apt-get -o DPkg::Lock::Timeout=600 update -y >/dev/null 2>&1
+              apt-get -o DPkg::Lock::Timeout=600 install -y tinyproxy && break
+              sleep 20
+            done
+          fi
+          CONF=/etc/tinyproxy/tinyproxy.conf
+          [ -f "$CONF" ] || { echo "tinyproxy ما انثبّت"; exit 1; }
+          sed -i "s/^Port .*/Port $PORT/; s/^Allow /#Allow /; s/^ConnectPort /#ConnectPort /" "$CONF"
+          command -v ufw >/dev/null 2>&1 && ufw allow "$PORT"/tcp >/dev/null 2>&1
+          systemctl enable tinyproxy >/dev/null 2>&1
+          systemctl restart tinyproxy
+          sleep 2
+          if ss -ltn | grep -q ":$PORT "; then echo "REMOTE_OK"; else echo "REMOTE_FAIL"; exit 1; fi
+          REMOTE
+          rm -f "$KEYF"
+          for i in $(seq 1 5); do
+            if [ "$(probe)" = "200" ]; then
+              echo "✅ ثبّت الأكشن البروكسي بنفسه وهو يشتغل الحين"
+              curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" -d chat_id="${TG_CHAT}" \
+                --data-urlencode "text=⚙️ App Lab: البروكسي ما كان شغّال على $PROXY_IP، ثبّته الأكشن وشغّله." >/dev/null || true
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::warning::حاولت أثبّت البروكسي بس لسا ما يرد. الخطوة اللي بعده بتعطي الخطأ"
+
       - name: Start screen, proxy and server
         env:
           API_KEY: ${{ secrets.API_KEY }}
