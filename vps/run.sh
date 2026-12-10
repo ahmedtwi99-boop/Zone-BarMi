@@ -57,7 +57,9 @@ start_server() {
 }
 
 URL=""
+DIRECT_URL="$(envval DIRECT_URL)"; DIRECT_URL="${DIRECT_URL%/}"
 start_tunnel() {
+  if [ -n "$DIRECT_URL" ]; then URL="$DIRECT_URL"; log "وضع مباشر (بدون نفق): $URL"; return 0; fi
   [ -n "$CF_PID" ] && kill "$CF_PID" 2>/dev/null
   : > logs/cf.log
   cloudflared tunnel --no-autoupdate --url "http://localhost:$PORT" >> logs/cf.log 2>&1 &
@@ -126,8 +128,8 @@ while true; do
   TICK=$((TICK + 1))
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then log "السيرفر وقف — خروج (systemd يعيد التشغيل)"; notify "⚠️ سيرفر Zone-BarMi وقف وأعيد تشغيله."; kill "$CF_PID" 2>/dev/null; exit 1; fi
   RESTART_TUNNEL=0
-  if ! kill -0 "$CF_PID" 2>/dev/null; then log "النفق وقف"; RESTART_TUNNEL=1; fi
-  if [ $((TICK % 3)) -eq 0 ] && [ -n "$URL" ] && [ "$RESTART_TUNNEL" -eq 0 ]; then
+  if [ -z "$DIRECT_URL" ] && ! kill -0 "$CF_PID" 2>/dev/null; then log "النفق وقف"; RESTART_TUNNEL=1; fi
+  if [ $((TICK % 3)) -eq 0 ] && [ -n "$URL" ] && [ -z "$DIRECT_URL" ] && [ "$RESTART_TUNNEL" -eq 0 ]; then
     CODE="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$URL/" || true)"
     case "$CODE" in 000|502|503|504|530|1033) BAD=$((BAD + 1));; *) BAD=0;; esac
     [ "$BAD" -ge 3 ] && { log "النفق ما يرد (code $CODE) — أعيد تشغيله"; RESTART_TUNNEL=1; BAD=0; }

@@ -101,7 +101,7 @@ async function gitSync() {
 }
 
 const NAME_RE = /^[a-zA-Z0-9_-]{1,40}$/;
-const TUNNEL_RE = /^https:\/\/(?:[a-z0-9-]+\.)+trycloudflare\.com$/i;
+const TUNNEL_RE = /^https:\/\/(?:(?:[a-z0-9-]+\.)+trycloudflare\.com|152-67-76-215\.sslip\.io)$/i;
 const okTunnel = (u) => {
   try {
     const x = new URL(u);

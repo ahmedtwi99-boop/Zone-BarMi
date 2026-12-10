@@ -645,7 +645,7 @@ function zbHostOk(u){
     const x = new URL(u);
     if (x.protocol !== 'https:') return false;
     const h = x.hostname.toLowerCase();
-    return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.trycloudflare\.com$/.test(h) || /^zone-barmi\.[a-z0-9-]+\.workers\.dev$/.test(h);
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.trycloudflare\.com$/.test(h) || /^zone-barmi\.[a-z0-9-]+\.workers\.dev$/.test(h) || h === '152-67-76-215.sslip.io';
   }catch(_){ return false; }
 }
 async function zbSignedFetch(base, path, opts, key){
