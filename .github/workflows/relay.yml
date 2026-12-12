@@ -11,8 +11,8 @@ on:
         required: false
         default: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
       proxy:
-        description: "آي بي البروكسي IP:PORT (HTTP)"
-        required: true
+        description: "IP:PORT (اتركه فاضي للبحث التلقائي في السعودية والإمارات)"
+        required: false
       minutes:
         description: "مدة التشغيل بالدقائق (أقصى 350)"
         required: false
@@ -126,16 +126,34 @@ jobs:
           PROXY: ${{ inputs.proxy }}
           MINUTES: ${{ inputs.minutes }}
         run: |
-          [[ "$PROXY" =~ ^[0-9.]+:[0-9]+$ ]] || { echo "::error::اكتب البروكسي بصيغة IP:PORT"; exit 1; }
           [[ "$MINUTES" =~ ^[0-9]{1,3}$ ]] && [ "$MINUTES" -le 350 ] || { echo "::error::المدة رقم من 1 إلى 350"; exit 1; }
 
-          echo "فحص الرابط عبر البروكسي..."
-          code=$(curl -s -o /dev/null -w '%{http_code}' -x "http://$PROXY" -A "$USER_AGENT" \
-                 -r 0-1023 -L --connect-timeout 15 --max-time 25 "$STREAM_URL" || true)
-          case "$code" in
-            2*) echo "البروكسي شغال ($code)" ;;
-            *) echo "::error::فشل الجلب عبر البروكسي (كود $code). جرب آي بي ثاني"; exit 1 ;;
-          esac
+          check() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' -x "http://$1" -A "$USER_AGENT" \
+                   -r 0-1023 -L --connect-timeout 8 --max-time 15 "$STREAM_URL" || true)
+            [[ "$code" == 2* ]] && echo "$1"
+          }
+          export -f check
+
+          if [ -n "$PROXY" ]; then
+            [[ "$PROXY" =~ ^[0-9.]+:[0-9]+$ ]] || { echo "::error::اكتب البروكسي بصيغة IP:PORT"; exit 1; }
+            list="$PROXY"
+          else
+            list=$( {
+              for c in sa ae; do
+                curl -s --max-time 20 "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&country=$c&protocol=http&proxy_format=ipport&format=text" || true
+                echo
+                curl -s --max-time 20 "https://proxylist.geonode.com/api/proxy-list?country=${c^^}&protocols=http%2Chttps&limit=100&page=1&sortBy=lastChecked&sortType=desc" | jq -r '.data[] | "\(.ip):\(.port)"' || true
+              done
+            } | tr -d '\r' | grep -E '^[0-9.]+:[0-9]+$' | sort -u || true )
+          fi
+          [ -n "$list" ] || { echo "::error::ما قدرت أجيب قائمة بروكسيات"; exit 1; }
+
+          echo "أجرب $(echo "$list" | wc -l) بروكسي..."
+          PROXY=$(echo "$list" | xargs -P 20 -I{} bash -c 'check {}' | head -n1 || true)
+          [ -n "$PROXY" ] || { echo "::error::ولا بروكسي رد على الرابط. أعد التشغيل بعد شوي"; exit 1; }
+          export PROXY
+          echo "البروكسي الشغال: $PROXY"
 
           export KEY=$(openssl rand -hex 12)
           python3 relay.py &
