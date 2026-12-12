@@ -5,16 +5,18 @@
 // ينتظرون نفس الطلب (دمج)، واللي بعدهم ياخذون من الذاكرة. ما فيه ffmpeg ولا تخزين على القرص.
 //
 //   - قائمة الجودات (master) والـ MPD الثابت (VOD): ثابتة، تنكاش طويل (افتراضي 60 ثانية) — تُجلب مرة وحدة للكل.
-//   - قوائم المقاطع (media playlist) والـ MPD الحي: تتغير مع كل مقطع جديد، فـ TTL قصير (افتراضي 1 ثانية) — المشاهد ياخذ آخر نسخة بعمر ثانية بالكثير، فما فيه تأخير يُحس.
+//   - قوائم المقاطع (media playlist) والـ MPD الحي: تتغير مع كل مقطع جديد، فـ TTL قصير (افتراضي نص ثانية) — المشاهد ياخذ آخر نسخة بعمر نص ثانية بالكثير، فما فيه تأخير يُحس.
 //     ولو المصدر وقع/رجّع 5xx والكاش فيه نسخة عمرها أقل من 30 ثانية، نخدمها (البث ما ينقطع بسبب رمشة من المصدر).
 //   - المقاطع (ts / m4s / mp4 / aac ...): TTL طويل (افتراضي 60 ثانية)، تُجلب مرة وحدة وتنوزع للكل.
-//   - ذاكرة محدودة (LRU): لو انتفخت يطرد الأقدم. الحد الأعلى للملف الواحد 16MB، وأي رد بدون حجم معروف
-//     ويتعدى الحد يمر مباشرة بدون كاش (عشان بث .ts متواصل ما يعلق).
+//     المقطع يُمرَّر لكل المشاهدين أول بأول وهو يوصل من المصدر (ما ننتظر يكتمل) وبالخلفية يتجمّع للكاش.
+//   - ذاكرة محدودة (LRU): لو انتفخت يطرد الأقدم. الحد الأعلى للملف الواحد 16MB؛ أي رد يتعدى الحد (مثل بث .ts متواصل)
+//     يستمر يتمرر لمن بدأ عليه بدون تأخير، ولا ينحفظ.
 //
 // متغيرات البيئة (كلها اختيارية):
 //   RELAY_CACHE=0                 يعطّل الكاش كله
 //   RELAY_MASTER_TTL_MS=60000     عمر قائمة الجودات (master) بالكاش
-//   RELAY_MANIFEST_TTL_MS=1000    عمر قائمة المقاطع (اللي تتغير) بالكاش
+//   RELAY_MANIFEST_TTL_MS=500     عمر قائمة المقاطع (اللي تتغير) بالكاش
+//   RELAY_JOIN_WAIT_MS=5000       لو جلب المصدر تأخر، المنتظرون بعد هالمدة يجلبون لأنفسهم (ما يعلقون كلهم مع واحد)
 //   RELAY_SEGMENT_TTL_MS=60000    عمر المقطع بالكاش
 //   RELAY_STALE_MS=30000          أقصى عمر نسخة قائمة قديمة نخدمها لو المصدر وقع
 //   RELAY_CACHE_MB=128            ذاكرة المقاطع والقوائم الخام
@@ -22,7 +24,7 @@
 //   RELAY_CACHE_ITEM_MB=16        أكبر ملف يدخل الكاش
 //   RELAY_CACHE_LOCAL=1           (للاختبار فقط) يكاشي localhost أيضًا
 const ENABLED = process.env.RELAY_CACHE !== '0';
-const MAN_TTL = +process.env.RELAY_MANIFEST_TTL_MS || 1000;
+const MAN_TTL = +process.env.RELAY_MANIFEST_TTL_MS || 500;
 const SEG_TTL = +process.env.RELAY_SEGMENT_TTL_MS || 60000;
 const MASTER_TTL = +process.env.RELAY_MASTER_TTL_MS || 60000;   // قائمة الجودات (master) ثابتة طول البث
 const STALE = +process.env.RELAY_STALE_MS || 30000;
@@ -30,6 +32,7 @@ const MB = 1048576;
 const MAX_ITEM = (+process.env.RELAY_CACHE_ITEM_MB || 16) * MB;
 const MAX_MANIFEST = 4 * MB;
 const LOCAL_OK = process.env.RELAY_CACHE_LOCAL === '1';
+const JOIN_WAIT = +process.env.RELAY_JOIN_WAIT_MS || 5000;   // أقصى انتظار لجلب غيري قبل ما أجلب بنفسي
 
 const stats = { hit: 0, joined: 0, miss: 0, stale: 0, bypass: 0, memoHit: 0, memoJoined: 0, memoMiss: 0, bytesSaved: 0 };
 
@@ -56,6 +59,8 @@ const inflight = new Map();
 const sweeper = setInterval(() => { const n = Date.now(); for (const l of Object.values(LRUS)) l.sweep(n); }, 10000);
 if (sweeper.unref) sweeper.unref();
 
+const sleepTimer = (ms) => { let t; const p = new Promise((r) => { t = setTimeout(() => r('timeout'), ms); }); return { p, clear: () => clearTimeout(t) }; };
+
 // ---------- memo عام (يستخدمه mpd2hls لقوائم /mh والمقاطع المفكوكة) ----------
 // ns: 'dec' | 'pl'.  fn تُشغَّل مرة وحدة لكل مفتاح، والباقي ينتظر نتيجتها أو ياخذ من الذاكرة.
 // opts.size(v) حجم النتيجة، opts.ok(v) يحدد هل تنحفظ (الأخطاء ما تنحفظ).
@@ -65,7 +70,12 @@ async function memo(ns, key, ttl, fn, opts = {}) {
   const e = lru.get(k);
   if (e && e.exp > Date.now()) { stats.memoHit++; if (opts.size) stats.bytesSaved += e.size; return e.v; }
   const p0 = inflight.get(k);
-  if (p0) { stats.memoJoined++; return p0; }
+  if (p0) {
+    stats.memoJoined++;
+    const tm = sleepTimer(JOIN_WAIT);
+    try { const r = await Promise.race([p0, tm.p]); if (r !== 'timeout') return r; } finally { tm.clear(); }
+    return fn();                                      // الجالب تأخر: نشتغل لوحدنا بدل ما نعلق معه
+  }
   stats.memoMiss++;
   const p = (async () => {
     try {
@@ -96,28 +106,53 @@ function toResponse(v) {
   return r;
 }
 
-// يقرأ الجسم لين سقف معيّن. لو تعدّى السقف يرجّع Response يكمل البث (بدون ما يضيع أي بايت).
-async function readCapped(res, cap) {
-  if (!res.body) return { buf: Buffer.alloc(0) };
-  const reader = res.body.getReader();
-  const chunks = []; let total = 0;
-  for (;;) {
+// يكمّل قراءة القائمة (صغيرة) لين سقف معيّن. لو تعدّى السقف يرجّع stream يكمل البث بدون ما يضيع أي بايت.
+async function readRest(reader, pre, cap, ended) {
+  const chunks = pre.slice(); let total = chunks.reduce((n, c) => n + c.length, 0);
+  while (!ended) {
     const { value, done } = await reader.read();
-    if (done) return { buf: Buffer.concat(chunks, total) };
+    if (done) break;
     chunks.push(value); total += value.length;
     if (total > cap) {
       let i = 0;
       const rest = new ReadableStream({
         async pull(c) {
-          if (i < chunks.length) return c.enqueue(chunks[i++]);
+          if (i < chunks.length) { c.enqueue(chunks[i++]); return; }
           const r = await reader.read();
           if (r.done) c.close(); else c.enqueue(r.value);
         },
         cancel() { try { reader.cancel(); } catch (_e) { /* */ } },
       });
-      return { passthrough: new Response(rest, { status: res.status, headers: res.headers }) };
+      return { passthrough: rest };
     }
   }
+  return { buf: Buffer.concat(chunks, total) };
+}
+
+// ---------- تمرير مباشر: الرد يوصل لكل المشاهدين أول بأول (بدون انتظار اكتمال التحميل) ويتجمّع بالخلفية للكاش ----------
+class Tee {
+  constructor(cap, onAbort) { this.cap = cap; this.chunks = []; this.total = 0; this.overflow = false; this.done = false; this.err = null; this.subs = new Set(); this.onAbort = onAbort; }
+  push(c) {
+    if (!this.overflow) { this.chunks.push(c); this.total += c.length; if (this.total > this.cap) { this.overflow = true; this.chunks = []; } }
+    for (const sub of this.subs) { try { sub.enqueue(c); } catch (_e) { this.subs.delete(sub); } }
+    if (this.overflow && !this.subs.size) this.onAbort();
+  }
+  end() { this.done = true; for (const sub of this.subs) { try { sub.close(); } catch (_e) { /* */ } } this.subs.clear(); }
+  fail(e) { this.err = e; for (const sub of this.subs) { try { sub.error(e); } catch (_e) { /* */ } } this.subs.clear(); }
+  // مشترك جديد: يستلم اللي وصل لحد الحين ثم الباقي أول بأول. null لو فات الوقت (الملف كبير ما نقدر نعيد بدايته)
+  subscribe() {
+    if (this.overflow || this.err) return null;
+    const self = this; let ctrl;
+    return new ReadableStream({
+      start(c) { ctrl = c; for (const ch of self.chunks) c.enqueue(ch); if (self.done) c.close(); else self.subs.add(c); },
+      cancel() { self.subs.delete(ctrl); if (self.overflow && !self.subs.size) self.onAbort(); },
+    });
+  }
+}
+function mkResp(meta, body) {
+  const r = new Response(body, { status: meta.status, headers: meta.headers });
+  try { Object.defineProperty(r, 'url', { value: meta.url }); } catch (_e) { /* */ }
+  return r;
 }
 
 // يحدد نوع الرد من محتواه (مو من امتداد الرابط): بعض المصادر تموّه القائمة والمقاطع بامتدادات مثل .css و.jpg
@@ -157,48 +192,89 @@ function wrap(upFetch) {
     const neg = negative.get(key);
     if (neg && neg > now && !hint) { stats.bypass++; return upFetch(input, init); }
 
-    const waiting = inflight.get(key);
-    if (waiting) {                                     // غيري يجلبها الحين: أنتظر نفس الطلب بدل ما أفتح مسار جديد للمصدر
-      const v = await waiting.catch(() => null);
-      if (v) { stats.joined++; stats.bytesSaved += v.buf.length; return toResponse(v); }
-      return upFetch(input, init);                     // الجالب فشل أو الرد ما ينكاش: نجرب بنفسنا
+    const inf = inflight.get(key);
+    if (inf && inf.ready) {                            // غيري يجلبها الحين: أشترك بنفس الجلب بدل ما أفتح مسار جديد للمصدر
+      const tm = sleepTimer(JOIN_WAIT);
+      let d; try { d = await Promise.race([inf.ready, tm.p]); } finally { tm.clear(); }
+      if (d && d !== 'timeout') {
+        if (d.tee) { const rs = d.tee.subscribe(); if (rs) { stats.joined++; return mkResp(d.meta, rs); } }
+        else if (d.v) { stats.joined++; stats.bytesSaved += d.v.buf.length; return toResponse(d.v); }
+      }
+      return upFetch(input, init);                     // الجالب تأخر/فشل/الرد ما ينكاش: أجلب بنفسي
     }
 
-    let done; const pr = new Promise((r) => { done = r; }); inflight.set(key, pr);
-    const finish = (v) => { inflight.delete(key); done(v); };
-    const skip = (r) => { if (!hint) { negative.set(key, Date.now() + NEG_TTL); if (negative.size > 2000) negative.delete(negative.keys().next().value); } finish(null); return r; };
+    let setReady; const ready = new Promise((r) => { setReady = r; });
+    inflight.set(key, { ready });
+    let settled = false;
+    const settle = (d) => { if (!settled) { settled = true; setReady(d); } };
+    const release = () => { const x = inflight.get(key); if (x && x.ready === ready) inflight.delete(key); };
+    const markNeg = () => { if (!hint) { negative.set(key, Date.now() + NEG_TTL); if (negative.size > 2000) negative.delete(negative.keys().next().value); } };
+    const skip = (r) => { markNeg(); settle(null); release(); return r; };
+    const store = (buf, meta, kind) => {
+      const headers = new Headers();
+      for (const k of ['content-type', 'content-range', 'accept-ranges']) { const x = meta.headers.get(k); if (x) headers.set(k, x); }
+      headers.set('content-length', String(buf.length));
+      const v = { status: meta.status, headers, buf, url: meta.url };
+      const t = Date.now(), ttl = kind === 'm' ? manifestTtl(buf) : SEG_TTL;
+      rawLru.set(key, { v, kind, size: buf.length, exp: t + ttl, drop: t + (kind === 'm' ? ttl + STALE : ttl) });
+      return v;
+    };
     stats.miss++;
     const stale = () => (e && e.kind === 'm' && e.drop > Date.now() ? e.v : null);   // نسخة قائمة قديمة (أقل من STALE)
     try {
       let res;
       try { res = await upFetch(input, init); }
-      catch (err) { const s = stale(); if (s) { stats.stale++; finish(s); return toResponse(s); } throw err; }
+      catch (err) { const s = stale(); if (s) { stats.stale++; settle({ v: s }); release(); return toResponse(s); } settle(null); release(); throw err; }
 
       if (res.status !== 200 && res.status !== 206) {
         const s = res.status >= 500 ? stale() : null;
-        if (s) { try { res.body && res.body.cancel(); } catch (_e) { /* */ } stats.stale++; finish(s); return toResponse(s); }
-        finish(null); return res;                       // أخطاء المصدر ما نحكم عليها بـ negative (ممكن تتصلح)
+        if (s) { try { res.body && res.body.cancel(); } catch (_e) { /* */ } stats.stale++; settle({ v: s }); release(); return toResponse(s); }
+        settle(null); release(); return res;            // أخطاء المصدر ما نحكم عليها بـ negative (ممكن تتصلح)
       }
       const len = +res.headers.get('content-length') || 0;
       const ct = res.headers.get('content-type') || '';
-      if ((len && len > MAX_ITEM) || /text\/html|json/i.test(ct)) return skip(res);   // صفحات/API: ما تنكاش (القوائم المموّهة تجي css/plain/octet-stream مو html)
+      if (!res.body || (len && len > MAX_ITEM) || /text\/html|json/i.test(ct)) return skip(res);   // صفحات/API/ملف كبير: ما تنكاش
 
-      const got = await readCapped(res, MAX_ITEM);
-      if (got.passthrough) return skip(got.passthrough);
-      const buf = got.buf;
-      let kind = sniff(buf);
-      if (!kind && hint === 's') kind = 's';            // مقطع مشفّر (AES-128) ما له توقيع واضح: نثق بالامتداد
-      if (!kind && !hint && buf.length >= 20000 && !/^text\//i.test(ct)) kind = 's';   // ملف ثنائي كبير باسم مموّه (مقطع مشفّر باسم .jpg مثلًا)
-      if (!kind || (kind === 'm' && buf.length > MAX_MANIFEST)) return skip(new Response(buf, { status: res.status, headers: res.headers }));
-      const headers = new Headers();
-      for (const k of ['content-type', 'content-range', 'accept-ranges']) { const x = res.headers.get(k); if (x) headers.set(k, x); }
-      headers.set('content-length', String(buf.length));
-      const v = { status: res.status, headers, buf, url: res.url || url };
-      const t = Date.now(), ttl = kind === 'm' ? manifestTtl(buf) : SEG_TTL;
-      rawLru.set(key, { v, kind, size: buf.length, exp: t + ttl, drop: t + (kind === 'm' ? ttl + STALE : ttl) });
-      finish(v);
-      return toResponse(v);
-    } catch (err) { finish(null); throw err; }
+      const h = new Headers(res.headers);
+      if (h.get('content-encoding')) { h.delete('content-encoding'); h.delete('content-length'); }   // الجسم وصل مفكوك الضغط
+      const meta = { status: res.status, headers: h, url: res.url || url };
+
+      const reader = res.body.getReader();
+      const pre = []; let preLen = 0, ended = false;    // أول جزء بس (64 بايت) عشان نعرف هل هي قائمة
+      while (preLen < 64) { const r = await reader.read(); if (r.done) { ended = true; break; } pre.push(r.value); preLen += r.value.length; }
+      const head = Buffer.concat(pre).subarray(0, 64).toString('latin1');
+
+      if (hint === 'm' || /^\s*(#EXTM3U|<\?xml|<MPD|<!--)/.test(head)) {
+        // القوائم صغيرة: نجمعها كاملة (وقتها ما يُذكر) لأننا نبي نعرف نوعها ونكاشيها
+        const got = await readRest(reader, pre, MAX_MANIFEST, ended);
+        if (got.passthrough) return skip(mkResp(meta, got.passthrough));
+        const buf = got.buf;
+        if (sniff(buf) !== 'm') return skip(mkResp(meta, buf));          // رد 200 مو قائمة (صفحة خطأ مثلًا): يمر بدون كاش
+        const v = store(buf, meta, 'm');
+        settle({ v }); release();
+        return toResponse(v);
+      }
+
+      // مقطع (أو شي ما نعرفه): نمرره للكل أول بأول، وبالخلفية نجمعه للكاش
+      const tee = new Tee(MAX_ITEM, () => { try { reader.cancel(); } catch (_e) { /* */ } });
+      for (const c of pre) tee.push(c);
+      const out = tee.subscribe();
+      settle({ tee, meta });
+      (async () => {
+        try {
+          if (!ended) for (;;) { const r = await reader.read(); if (r.done) break; tee.push(r.value); }
+          tee.end();
+          if (!tee.overflow) {
+            const buf = Buffer.concat(tee.chunks, tee.total);
+            let kind = sniff(buf);
+            if (!kind && hint === 's') kind = 's';        // مقطع مشفّر (AES-128) ما له توقيع واضح: نثق بالامتداد
+            if (!kind && !hint && buf.length >= 20000 && !/^text\//i.test(ct)) kind = 's';   // ملف ثنائي كبير باسم مموّه (مقطع مشفّر باسم .jpg مثلًا)
+            if (kind === 's' || (kind === 'm' && buf.length <= MAX_MANIFEST)) store(buf, meta, kind); else markNeg();
+          } else markNeg();
+        } catch (err) { tee.fail(err); } finally { release(); }
+      })();
+      return mkResp(meta, out);
+    } catch (err) { settle(null); release(); throw err; }
   }
   cachedFetch.__relayCached = true;
   return cachedFetch;
