@@ -1,0 +1,160 @@
+name: Stream Relay
+
+on:
+  workflow_dispatch:
+    inputs:
+      stream_url:
+        description: "رابط البث (m3u8 أو ts)"
+        required: true
+      user_agent:
+        description: "User-Agent"
+        required: false
+        default: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36"
+      proxy:
+        description: "آي بي البروكسي IP:PORT (HTTP)"
+        required: true
+      minutes:
+        description: "مدة التشغيل بالدقائق (أقصى 350)"
+        required: false
+        default: "150"
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Hide inputs from logs
+        run: |
+          for k in stream_url proxy user_agent; do
+            v=$(jq -r ".inputs.$k // empty" "$GITHUB_EVENT_PATH")
+            if [ -n "$v" ]; then echo "::add-mask::$v"; fi
+          done
+
+      - name: Create relay script
+        run: |
+          cat > relay.py <<'PY'
+          import os, re, hmac, hashlib, secrets, shutil
+          import urllib.request, urllib.parse
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+          SRC = os.environ["STREAM_URL"].strip()
+          UA = os.environ["USER_AGENT"].strip()
+          PROXY = os.environ["PROXY"].strip()
+          KEY = os.environ["KEY"]
+
+          handlers = [urllib.request.ProxyHandler(
+              {"http": "http://" + PROXY, "https": "http://" + PROXY} if PROXY else {})]
+          opener = urllib.request.build_opener(*handlers)
+
+          def sign(u):
+              return hmac.new(KEY.encode(), u.encode(), hashlib.sha256).hexdigest()[:24]
+
+          def local(u, base):
+              full = urllib.parse.urljoin(base, u)
+              ext = ".m3u8" if ".m3u8" in full else ".ts"
+              return "/p" + ext + "?" + urllib.parse.urlencode({"u": full, "s": sign(full)})
+
+          def rewrite(text, base):
+              out = []
+              for line in text.splitlines():
+                  s = line.strip()
+                  if not s:
+                      continue
+                  if s.startswith("#"):
+                      out.append(re.sub(r'URI="([^"]+)"',
+                          lambda m: 'URI="' + local(m.group(1), base) + '"', s))
+                  else:
+                      out.append(local(s, base))
+              return "\n".join(out) + "\n"
+
+          class H(BaseHTTPRequestHandler):
+              def log_message(self, *a):
+                  pass
+
+              def do_GET(self):
+                  p = urllib.parse.urlparse(self.path)
+                  q = urllib.parse.parse_qs(p.query)
+                  if p.path in ("/" + KEY + "/live.m3u8", "/" + KEY + "/live.ts"):
+                      url = SRC
+                  else:
+                      url = q.get("u", [""])[0]
+                      if not url or not hmac.compare_digest(q.get("s", [""])[0], sign(url)):
+                          return self.send_error(403)
+                  if not url.startswith(("http://", "https://")):
+                      return self.send_error(400)
+                  headers = {"User-Agent": UA}
+                  if self.headers.get("Range"):
+                      headers["Range"] = self.headers["Range"]
+                  try:
+                      r = opener.open(urllib.request.Request(url, headers=headers), timeout=20)
+                  except Exception as e:
+                      print("upstream error:", type(e).__name__, getattr(e, "code", ""), flush=True)
+                      return self.send_error(502)
+                  with r:
+                      try:
+                          head = r.read(7)
+                          if head == b"#EXTM3U":
+                              body = rewrite((head + r.read()).decode("utf-8", "replace"), r.geturl()).encode()
+                              self.send_response(200)
+                              self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+                              self.send_header("Content-Length", str(len(body)))
+                              self.send_header("Access-Control-Allow-Origin", "*")
+                              self.send_header("Cache-Control", "no-store")
+                              self.end_headers()
+                              self.wfile.write(body)
+                          else:
+                              self.send_response(r.status)
+                              for h in ("Content-Type", "Content-Length", "Content-Range"):
+                                  if r.headers.get(h):
+                                      self.send_header(h, r.headers[h])
+                              self.send_header("Access-Control-Allow-Origin", "*")
+                              self.end_headers()
+                              self.wfile.write(head)
+                              shutil.copyfileobj(r, self.wfile, 65536)
+                      except (BrokenPipeError, ConnectionResetError):
+                          pass
+
+          ThreadingHTTPServer(("127.0.0.1", 8080), H).serve_forever()
+          PY
+
+      - name: Run relay
+        env:
+          STREAM_URL: ${{ inputs.stream_url }}
+          USER_AGENT: ${{ inputs.user_agent }}
+          PROXY: ${{ inputs.proxy }}
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          [[ "$PROXY" =~ ^[0-9.]+:[0-9]+$ ]] || { echo "::error::اكتب البروكسي بصيغة IP:PORT"; exit 1; }
+          [[ "$MINUTES" =~ ^[0-9]{1,3}$ ]] && [ "$MINUTES" -le 350 ] || { echo "::error::المدة رقم من 1 إلى 350"; exit 1; }
+
+          echo "فحص الرابط عبر البروكسي..."
+          code=$(curl -s -o /dev/null -w '%{http_code}' -x "http://$PROXY" -A "$USER_AGENT" \
+                 -r 0-1023 -L --connect-timeout 15 --max-time 25 "$STREAM_URL" || true)
+          case "$code" in
+            2*) echo "البروكسي شغال ($code)" ;;
+            *) echo "::error::فشل الجلب عبر البروكسي (كود $code). جرب آي بي ثاني"; exit 1 ;;
+          esac
+
+          export KEY=$(openssl rand -hex 12)
+          python3 relay.py &
+          curl -fsSL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+          ./cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080 > cf.log 2>&1 &
+
+          URL=""
+          for i in $(seq 1 30); do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' cf.log | head -n1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          [ -n "$URL" ] || { echo "::error::ما طلع رابط النفق"; exit 1; }
+
+          EXT=m3u8
+          [[ "${STREAM_URL%%\?*}" == *.ts ]] && EXT=ts
+          echo "=================================="
+          echo "رابط التشغيل:"
+          echo "$URL/$KEY/live.$EXT"
+          echo "=================================="
+          sleep "$((MINUTES * 60))"
