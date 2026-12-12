@@ -13,6 +13,10 @@ const { pathToFileURL } = require('url');
 let egress = null;
 try { egress = require('./egress'); } catch (e) { console.error('[egress] ما اشتغل:', e && e.message); }
 
+// كاش التمرير (fetch-cache.js): المصدر → السيرفر (طلب واحد) → كل المشاهدين. يلف __upFetch اللي أنشأه egress.js (للتمرير فقط؛ التسجيل وباقي السيرفر ما يتأثرون).
+let relayCache = null;
+try { relayCache = require('./fetch-cache'); relayCache.install(); } catch (e) { console.error('[relay-cache] ما اشتغل:', e && e.message); }
+
 const API_DIR = path.join(__dirname, 'vercel-relay', 'api');
 
 // relay.js مكتوب ESM بدون "type": "module" — ننسخه مؤقتًا بامتداد .mjs ونستورده (مصدر واحد للكود).
@@ -98,6 +102,13 @@ function mount(app) {
     } catch (_e) { /* ما انفك */ }
     if (!host) return res.status(404).json({ error: 'نوع الرابط ما أقدر أعرف مصدره (يدعم روابط /mh)' });
     res.json({ ...egress.hostInfo(host), ...(await egress.myIps()) });
+  });
+
+  // ---- /api/relaycache: إحصائيات كاش التمرير (كم طلب راح للمصدر، كم انخدم من الكاش، كم ترافيك وفّرنا) ----
+  app.get('/api/relaycache', (req, res) => {
+    const key = req.headers['x-api-key'] || req.query.key;
+    if (!process.env.API_KEY || key !== process.env.API_KEY) return res.status(401).json({ error: 'مفتاح غير صالح' });
+    res.json(relayCache ? relayCache.getStats() : { enabled: false });
   });
 
   // ---- /relay (HLS) ----
