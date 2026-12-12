@@ -447,10 +447,18 @@ async function handle(req, res) {
     try {
       new URL(tok.u);
       const ref = cleanRef(tok.r);
-      const { buf } = await getBufAny(tok.u, ref);
-      let out = buf;
-      if (tok.i) { const c = cleanInit(buf); if (c.scheme && c.scheme !== 'cenc' && c.scheme !== 'cbcs') throw new Error(`نظام التشفير ${c.scheme} غير مدعوم (المدعوم cenc و cbcs)`); out = c.buf; }
-      else if (tok.k) out = decryptSegment(buf, tok.k, tok.e);
+      const produce = async () => {
+        const { buf } = await getBufAny(tok.u, ref);
+        let o = buf;
+        if (tok.i) { const c = cleanInit(buf); if (c.scheme && c.scheme !== 'cenc' && c.scheme !== 'cbcs') throw new Error(`نظام التشفير ${c.scheme} غير مدعوم (المدعوم cenc و cbcs)`); o = c.buf; }
+        else if (tok.k) o = decryptSegment(buf, tok.k, tok.e);
+        return o;
+      };
+      // كاش المقطع بعد فك التشفير: يُجلب ويُفك مرة وحدة وينوزع لكل المشاهدين (على السيرفر فقط؛ على Vercel ما فيه __relayMemo فيشتغل عادي).
+      // المفتاح من محتوى التوكن (مو نصه) لأن seal() يولّد IV عشوائي فيتغير النص لنفس المقطع.
+      const out = globalThis.__relayMemo
+        ? await globalThis.__relayMemo('dec', `${tok.i ? 'i' : 'd'}|${tok.k || ''}|${tok.e ? JSON.stringify(tok.e) : ''}|${tok.u}`, Number(process.env.RELAY_SEGMENT_TTL_MS) || 60000, produce, { size: (v) => v.length })
+        : await produce();
       return send(res, 200, out, { 'Content-Type': 'video/mp4', 'Content-Length': out.length, 'Cache-Control': 'public, max-age=30, s-maxage=30', 'X-Decrypted': tok.i ? 'init' : out.did ? '1' : '0', 'X-Enc-Info': out.info || '', 'Access-Control-Expose-Headers': 'X-Decrypted, X-Enc-Info' });
     } catch (e) { return fail(res, e.status || 502, String(e.message || e)); }
   }
@@ -508,6 +516,26 @@ async function handle(req, res) {
   return fail(res, 404, 'مسار غير معروف');
 }
 
-module.exports = (req, res) => { handle(req, res).catch((e) => fail(res, 500, String((e && e.message) || e))); };
+// قوائم /mh (master + media) تُبنى مرة وحدة وتنوزع لكل المشاهدين خلال ثانية (RELAY_MANIFEST_TTL_MS)، بدل ما كل مشاهد يعيد جلب الـ MPD وتحليله.
+// على السيرفر فقط (فيه __relayMemo من fetch-cache.js)؛ على Vercel يشتغل بدون كاش مثل قبل.
+module.exports = (req, res) => {
+  const run = () => handle(req, res).catch((e) => fail(res, 500, String((e && e.message) || e)));
+  const mm = globalThis.__relayMemo;
+  if (!mm || req.method !== 'GET') return run();
+  let key, m;
+  try {
+    const u = new URL(req.url, 'http://x'); m = u.searchParams.get('__m');
+    if (m !== 'master' && m !== 'media') return run();
+    const proto = req.headers['x-forwarded-proto'] || 'https';
+    key = `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}|${m}|${u.searchParams.get('rep') || ''}|${u.searchParams.get('__t')}`;
+  } catch (_e) { return run(); }
+  const cap = { statusCode: 200, h: {}, body: '', setHeader(k, v) { this.h[k] = v; }, end(b) { this.body = b; } };
+  // master (قائمة الجودات) ثابتة → عمر طويل؛ قائمة المقاطع (media) تتغير → ثانية
+  mm('pl', key, m === 'master' ? (Number(process.env.RELAY_MASTER_TTL_MS) || 60000) : (Number(process.env.RELAY_MANIFEST_TTL_MS) || 1000),
+    async () => { await handle(req, cap).catch((e) => fail(cap, 500, String((e && e.message) || e))); return { status: cap.statusCode, h: cap.h, body: cap.body }; },
+    { size: (v) => String(v.body).length, ok: (v) => v.status === 200 })
+    .then((v) => send(res, v.status, v.body, v.h))
+    .catch((e) => fail(res, 500, String((e && e.message) || e)));
+};
 module.exports.unseal = unseal;
 module.exports.seal = seal;
