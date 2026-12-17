@@ -53,8 +53,9 @@ function trimLiveDelay(text, delaySec) {
 }
 
 // ref (اختياري): Referer/Origin مخصص يُرسل للمصدر (بعض المصادر ترفض بدون موقع معيّن) — يتكرر على كل رابط مُعاد كتابته
-async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
-  const dq = (delaySec > 0 ? `&delay=${delaySec}` : "") + (ref ? `&ref=${encodeURIComponent(ref)}` : "");
+const SEG_RE = /\.(ts|m4s|mp4|m4a|m4v|aac|ac3|ec3|cmfv|cmfa|webm|mp3)$/i;   // مقاطع الوسائط فقط (القوائم والمفاتيح تبقى على السيرفر)
+async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direct = false) {
+  const dq = (delaySec > 0 ? `&delay=${delaySec}` : "") + (ref ? `&ref=${encodeURIComponent(ref)}` : "") + (direct ? "&d=1" : "");
   let upstream;
   try {
     upstream = await fetch(targetUrl.toString(), {
@@ -113,6 +114,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
           return line.replace(/URI="([^"]+)"/i, (_m, uri) => {
             try {
               const abs = new URL(uri, targetUrl).toString();
+              if (direct && SEG_RE.test(new URL(abs).pathname)) return `URI="${abs}"`;
               return `URI="${relayBase}?url=${encodeURIComponent(abs)}${dq}"`;
             } catch {
               return _m;
@@ -122,6 +124,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
         // سطر رابط عادي (قائمة جودة فرعية أو مقطع .ts) — يتحوّل لرابط مطلق ثم يمر بنفس الـWorker
         try {
           const abs = new URL(trimmed, targetUrl).toString();
+          if (direct && SEG_RE.test(new URL(abs).pathname)) return abs;   // المقطع مباشرة من المصدر
           return `${relayBase}?url=${encodeURIComponent(abs)}${dq}`;
         } catch {
           return line;
@@ -552,8 +555,9 @@ function trimLiveDelay(text, delaySec) {
 }
 
 // ref (اختياري): Referer/Origin مخصص يُرسل للمصدر (بعض المصادر ترفض بدون موقع معيّن) — يتكرر على كل رابط مُعاد كتابته
-async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
-  const dq = (delaySec > 0 ? `&delay=${delaySec}` : "") + (ref ? `&ref=${encodeURIComponent(ref)}` : "");
+const SEG_RE = /\.(ts|m4s|mp4|m4a|m4v|aac|ac3|ec3|cmfv|cmfa|webm|mp3)$/i;   // مقاطع الوسائط فقط (القوائم والمفاتيح تبقى على السيرفر)
+async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direct = false) {
+  const dq = (delaySec > 0 ? `&delay=${delaySec}` : "") + (ref ? `&ref=${encodeURIComponent(ref)}` : "") + (direct ? "&d=1" : "");
   let upstream;
   try {
     upstream = await fetch(targetUrl.toString(), {
@@ -612,6 +616,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
           return line.replace(/URI="([^"]+)"/i, (_m, uri) => {
             try {
               const abs = new URL(uri, targetUrl).toString();
+              if (direct && SEG_RE.test(new URL(abs).pathname)) return `URI="${abs}"`;
               return `URI="${relayBase}?url=${encodeURIComponent(abs)}${dq}"`;
             } catch {
               return _m;
@@ -621,6 +626,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
         // سطر رابط عادي (قائمة جودة فرعية أو مقطع .ts) — يتحوّل لرابط مطلق ثم يمر بنفس الـWorker
         try {
           const abs = new URL(trimmed, targetUrl).toString();
+          if (direct && SEG_RE.test(new URL(abs).pathname)) return abs;   // المقطع مباشرة من المصدر
           return `${relayBase}?url=${encodeURIComponent(abs)}${dq}`;
         } catch {
           return line;
@@ -759,7 +765,7 @@ async function relayHandler(req) {
   }
   let ref = (reqUrl.searchParams.get('ref') || '').trim();
   try { if (ref) new URL(ref); } catch { ref = ''; }
-  return proxyResource(target, `${reqUrl.origin}/relay`, delayOf(reqUrl), ref);
+  return proxyResource(target, `${reqUrl.origin}/relay`, delayOf(reqUrl), ref, reqUrl.searchParams.get('d') === '1');
 }
 
 
