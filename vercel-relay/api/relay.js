@@ -41,8 +41,9 @@ function trimLiveDelay(text, delaySec) {
 }
 
 // ref (اختياري): Referer/Origin مخصص يُرسل للمصدر (بعض المصادر ترفض بدون موقع معيّن) — يتكرر على كل رابط مُعاد كتابته
-async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
-  const dq = (delaySec > 0 ? `&delay=${delaySec}` : "") + (ref ? `&ref=${encodeURIComponent(ref)}` : "");
+const SEG_RE = /\.(ts|m4s|mp4|m4a|m4v|aac|ac3|ec3|cmfv|cmfa|webm|mp3)$/i;   // مقاطع الوسائط فقط (القوائم والمفاتيح تبقى على السيرفر)
+async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direct = false) {
+  const dq = (delaySec > 0 ? `&delay=${delaySec}` : "") + (ref ? `&ref=${encodeURIComponent(ref)}` : "") + (direct ? "&d=1" : "");
   let upstream;
   try {
     upstream = await (globalThis.__upFetch || fetch)(targetUrl.toString(), {
@@ -101,6 +102,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
           return line.replace(/URI="([^"]+)"/i, (_m, uri) => {
             try {
               const abs = new URL(uri, targetUrl).toString();
+              if (direct && SEG_RE.test(new URL(abs).pathname)) return `URI="${abs}"`;
               return `URI="${relayBase}?url=${encodeURIComponent(abs)}${dq}"`;
             } catch {
               return _m;
@@ -110,6 +112,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "") {
         // سطر رابط عادي (قائمة جودة فرعية أو مقطع .ts) — يتحوّل لرابط مطلق ثم يمر بنفس الـWorker
         try {
           const abs = new URL(trimmed, targetUrl).toString();
+          if (direct && SEG_RE.test(new URL(abs).pathname)) return abs;   // المقطع مباشرة من المصدر
           return `${relayBase}?url=${encodeURIComponent(abs)}${dq}`;
         } catch {
           return line;
@@ -202,6 +205,8 @@ const escRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 async function passThrough(req, reqUrl, path) {
   const rest = new URLSearchParams(reqUrl.searchParams);
   rest.delete('p');
+  const direct = rest.get('d') === '1';   // المقاطع مباشرة من المصدر (القوائم فقط تمر هنا)
+  rest.delete('d');
   let qs = rest.toString();
   let alias = null, pub = '', gen = null;
   const um = /^(uh?)\/([^/]+)\/(.*)$/.exec(path);
@@ -284,6 +289,25 @@ async function passThrough(req, reqUrl, path) {
     }
     const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
     let outText = text;
+    if (direct) {
+      // القوائم والمفاتيح ترجع لهنا (مع d=1)، والمقاطع تروح للمصدر مباشرة (\u0001 يحميها من استبدال الدومين)
+      let baseUrl; try { baseUrl = new URL('/' + path + (qs ? '?' + qs : ''), hit.o); } catch (_e) { baseUrl = null; }
+      const conv = (uri) => {
+        try {
+          const a = new URL(uri, baseUrl);
+          if (!/^https?:$/.test(a.protocol)) return uri;
+          if (SEG_RE.test(a.pathname)) return a.href.replace('://', '\u0001');
+          a.search = a.search ? a.search + '&d=1' : '?d=1';
+          return a.href;
+        } catch (_e) { return uri; }
+      };
+      if (baseUrl) outText = text.split('\n').map((line) => {
+        const t = line.trim();
+        if (!t) return line;
+        if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/i, (_m, u) => `URI="${conv(u)}"`);
+        return line.replace(t, conv(t));
+      }).join('\n');
+    }
     if (gen) {
       // الوضع العام: أي رابط كامل داخل القائمة (حتى لو على دومين ثاني/CDN) يمر من هنا بنفس الصيغة
       outText = outText.replace(/https?:\/\/[^\s"']+/g, (m) => {
@@ -301,6 +325,7 @@ async function passThrough(req, reqUrl, path) {
       outText = outText.split(hit.o).join(reqUrl.origin);
       for (const u of all) outText = outText.split(u.o).join(reqUrl.origin);
     }
+    if (direct) outText = outText.split('\u0001').join('://');
     return new Response(outText, {
       headers: { ...CORS_HEADERS, ...timing(), 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' },
     });
@@ -344,5 +369,5 @@ export default async function handler(req) {
   }
   let ref = (reqUrl.searchParams.get('ref') || '').trim();
   try { if (ref) new URL(ref); } catch { ref = ''; }
-  return proxyResource(target, `${reqUrl.origin}/relay`, delayOf(reqUrl), ref);
+  return proxyResource(target, `${reqUrl.origin}/relay`, delayOf(reqUrl), ref, reqUrl.searchParams.get('d') === '1');
 }
