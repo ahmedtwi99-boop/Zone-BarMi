@@ -530,6 +530,7 @@
     <textarea id="rlKeys" rows="2" dir="ltr" placeholder="kid:key"></textarea>
     <div class="hint">مع المفاتيح يطلع رابط HLS مفكوك، والرابط الأصلي ما يظهر.</div>
     <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rlHop" style="width:auto;margin:0"> يحتاج ترمكس (إيبي بيتي) — لروابط mpd فقط. بدونه الرابط ما يمر على جوالك أبدًا</label>
+    <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rlDirect" style="width:auto;margin:0"> المقاطع مباشرة (بدون السيرفر) — القوائم بس تمر على السيرفر. مفعّل = المقاطع من المصدر مباشرة، طافي = كل شي على السيرفر. ما يشتغل مع mpd</label>
     <input id="rlPw" type="password" dir="ltr" placeholder="SEAL_SECRET (كلمة سر الختم: من Vercel أو من أسرار GitHub) — لروابط mpd فقط" style="margin-top:6px">
 
     <datalist id="uaList">
@@ -1327,8 +1328,10 @@ async function rlCreate(btn){
       shortNote = '✅ رابط قصير — ';
     } catch (e) { shortNote = '⚠️ ما اشتغل الاسم القصير (' + e.message + ') — هذا الرابط العادي. '; }
   }
+  const rlDirect = document.getElementById('rlDirect').checked;
+  if (rlDirect) link += (link.includes('?') ? '&' : '?') + 'd=1';
   document.getElementById('rlLink').textContent = link;
-  rlSaveOp(name, rlHostSel.value, link, { url, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim(), keys: [], hop: false, mpd: false });
+  rlSaveOp(name, rlHostSel.value, link, { direct: rlDirect, url, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim(), keys: [], hop: false, mpd: false });
   document.getElementById('rlOut').style.display = 'block';
   msg.textContent = shortNote + 'اضغط "اختبار" تتأكد إنه يشتغل، ثم "نسخ".';
 }
