@@ -48,8 +48,25 @@ jobs:
         # يخدّم مخرجات الترميز (hls_out) كملفات ثابتة عادية — نفس مبدأ express.static
         # بمشروع التسجيل، بس هنا أبسط (سيرفر Python المدمج، صفر تبعيات إضافية)
         run: |
-          cd hls_out
-          nohup python3 -m http.server 8090 > /tmp/httpserver.log 2>&1 &
+          cat > /tmp/serve.py << 'PYEOF'
+          import http.server, socketserver, functools
+          class H(http.server.SimpleHTTPRequestHandler):
+              extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                                '.m3u8': 'application/vnd.apple.mpegurl', '.ts': 'video/mp2t'}
+              def end_headers(self):
+                  self.send_header('Access-Control-Allow-Origin', '*')
+                  if self.path.split('?')[0].endswith('.m3u8'):
+                      self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
+                  else:
+                      self.send_header('Cache-Control', 'public, max-age=60')
+                  super().end_headers()
+              def log_message(self, *a):
+                  pass
+          class S(socketserver.ThreadingMixIn, http.server.HTTPServer):
+              daemon_threads = True
+          S(('0.0.0.0', 8090), functools.partial(H, directory='hls_out')).serve_forever()
+          PYEOF
+          nohup python3 /tmp/serve.py > /tmp/httpserver.log 2>&1 &
           sleep 2
 
       - name: Download cloudflared
@@ -164,7 +181,7 @@ jobs:
               echo "[original] محاولة رقم $ATTEMPT"
               ffmpeg -y -re -fflags nobuffer -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
                 -i "$SOURCE" -map 0:v -map 0:a -c:v copy -c:a copy \
-                -f hls -hls_time 2 -hls_list_size 5 -hls_flags delete_segments+independent_segments+append_list+omit_endlist \
+                -f hls -hls_time 4 -hls_list_size 8 -hls_delete_threshold 6 -hls_flags delete_segments+independent_segments+append_list+omit_endlist \
                 -hls_segment_filename "hls_out/original/seg_%05d.ts" \
                 "hls_out/original/index.m3u8" \
                 2>> /tmp/ffmpeg_original.log
@@ -186,8 +203,8 @@ jobs:
               echo "[qualities] محاولة رقم $ATTEMPT"
               ffmpeg -y -re -fflags nobuffer -reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 \
                 -i "$SOURCE" -filter_complex "$FILTER" "${MAP_ARGS[@]}" \
-                -force_key_frames "expr:gte(t,n_forced*2)" \
-                -f hls -hls_time 2 -hls_list_size 5 -hls_flags delete_segments+independent_segments+append_list+omit_endlist \
+                -force_key_frames "expr:gte(t,n_forced*4)" \
+                -f hls -hls_time 4 -hls_list_size 8 -hls_delete_threshold 6 -hls_flags delete_segments+independent_segments+append_list+omit_endlist \
                 -var_stream_map "$(IFS=' '; i=0; for r in "${NEEDED[@]}"; do echo -n "v:${i},a:${i} "; i=$((i+1)); done)" \
                 -hls_segment_filename "hls_out/q%v/seg_%05d.ts" \
                 "hls_out/q%v/index.m3u8" \
