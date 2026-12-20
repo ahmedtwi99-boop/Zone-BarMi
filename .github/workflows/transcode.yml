@@ -188,7 +188,7 @@ jobs:
                 -i "$SOURCE" -filter_complex "$FILTER" "${MAP_ARGS[@]}" \
                 -force_key_frames "expr:gte(t,n_forced*2)" \
                 -f hls -hls_time 2 -hls_list_size 5 -hls_flags delete_segments+independent_segments+append_list+omit_endlist \
-                -var_stream_map "$(IFS=' '; i=0; for r in "${NEEDED[@]}"; do echo -n "v:${i},a:${i},name:${r}p "; i=$((i+1)); done)" \
+                -var_stream_map "$(IFS=' '; i=0; for r in "${NEEDED[@]}"; do echo -n "v:${i},a:${i} "; i=$((i+1)); done)" \
                 -hls_segment_filename "hls_out/q%v/seg_%05d.ts" \
                 "hls_out/q%v/index.m3u8" \
                 2>> /tmp/ffmpeg_qualities.log
