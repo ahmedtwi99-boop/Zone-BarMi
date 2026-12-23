@@ -23,6 +23,7 @@ const http = require('http');
 const https = require('https');
 const zlib = require('zlib');
 const net = require('net');
+const tls = require('tls');
 const { Readable } = require('stream');
 
 const nativeFetch = globalThis.fetch.bind(globalThis);
@@ -50,11 +51,13 @@ const SUBNETS = {
 const COUNTRIES = (process.env.EGRESS_COUNTRIES || 'SA,AE,KW,QA,BH,OM,EG,JO,TR').split(',').map((x) => x.trim().toUpperCase()).filter((c) => c);
 const subnetsOf = (cc) => { const e = (process.env['EGRESS_SUBNETS_' + cc] || '').split(',').map((x) => x.trim()).filter(Boolean); return e.length ? e : SUBNETS[cc] || []; };
 const HOP_KEY = process.env.HOP_KEY || '';
+// بروكسي محلي (مثلاً Cloudflare WARP على نفس السيرفر): EGRESS_PROXY=socks5://127.0.0.1:40000 أو http://127.0.0.1:18080
+const PROXY = (process.env.EGRESS_PROXY || '').trim();
 const HOP_ENTRIES = (process.env.EGRESS_HOPS || '').split(',').map((x) => x.trim()).filter(Boolean);
 const STATIC_HOPS = HOP_ENTRIES.filter((x) => /^https?:\/\//.test(x)).map((x) => x.replace(/\/+$/, ''));
 const GISTS = HOP_ENTRIES.filter((x) => /^gist:/i.test(x)).map((x) => x.slice(5).trim()).filter(Boolean);
 const GIST_API = (process.env.GIST_API || 'https://api.github.com').replace(/\/+$/, '');
-const ALL = ['direct', ...COUNTRIES.map((c) => 'ecs:' + c), ...STATIC_HOPS.map((h) => 'hop:' + h)];
+const ALL = ['direct', ...(PROXY ? ['proxy'] : []), ...COUNTRIES.map((c) => 'ecs:' + c), ...STATIC_HOPS.map((h) => 'hop:' + h)];
 
 // روابط الوسيط الحالية من Gist (ينشرها hop-agent.js من الجوال). كاش 90 ثانية، وتحديث أسرع (30ث) لو آخر طلب للوسيط فشل.
 const gistCache = new Map(); let hopFailAt = 0;
@@ -105,20 +108,45 @@ async function directIps(host) {
 // ---------- طلب Node → Response ----------
 const flat = (h) => { const o = {}; if (!h) return o; if (typeof h.forEach === 'function' && !Array.isArray(h)) h.forEach((v, k) => { o[k] = v; }); else if (Array.isArray(h)) h.forEach(([k, v]) => { o[k] = v; }); else Object.assign(o, h); return o; };
 
-function nodeRequest(urlStr, init, signal, ips, hops = 0) {
+// نفق عبر بروكسي (SOCKS5 أو HTTP CONNECT) بدون مكتبات. يرجّع دالة createConnection لـ http(s).request
+function tunnelTo(proxy, u) {
+  return (_opts, cb) => {
+    const p = new URL(proxy), port = +u.port || (u.protocol === 'https:' ? 443 : 80);
+    const done = (sock) => cb(null, u.protocol === 'https:' ? tls.connect({ socket: sock, servername: net.isIP(u.hostname) ? undefined : u.hostname }) : sock);
+    if (/^socks5h?:$/.test(p.protocol)) {
+      const sock = net.connect(+p.port || 1080, p.hostname);
+      sock.setTimeout(15000, () => sock.destroy(new Error('socks timeout')));
+      sock.on('error', cb);
+      const host = Buffer.from(u.hostname);
+      sock.once('connect', () => sock.write(Buffer.from([5, 1, 0])));
+      sock.once('data', (d1) => {
+        if (d1[0] !== 5 || d1[1] !== 0) return cb(new Error('socks: auth مرفوض'));
+        sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, host.length]), host, Buffer.from([port >> 8, port & 255])]));
+        sock.once('data', (d2) => { if (d2[1] !== 0) return cb(new Error('socks: رفض الاتصال (' + d2[1] + ')')); sock.setTimeout(0); done(sock); });
+      });
+      return;
+    }
+    const auth = p.username ? { 'Proxy-Authorization': 'Basic ' + Buffer.from(decodeURIComponent(p.username) + ':' + decodeURIComponent(p.password)).toString('base64') } : {};
+    const c = http.request({ host: p.hostname, port: +p.port || 8080, method: 'CONNECT', path: u.hostname + ':' + port, headers: auth });
+    c.on('connect', (res, sock) => { if (res.statusCode !== 200) { sock.destroy(); return cb(new Error('proxy ' + res.statusCode)); } done(sock); });
+    c.on('error', cb); c.end();
+  };
+}
+
+function nodeRequest(urlStr, init, signal, ips, hops = 0, proxy = null) {
   return new Promise((resolve, reject) => {
     const u = new URL(urlStr);
     const lib = u.protocol === 'https:' ? https : http;
     let n = 0;
     const lookup = ips && ips.length ? (_h, o, cb) => (o && o.all ? cb(null, ips.map((a) => ({ address: a, family: 4 }))) : cb(null, ips[n++ % ips.length], 4)) : undefined;
     const headers = { 'Accept-Encoding': 'gzip, deflate', ...flat(init.headers) };
-    const req = lib.request(u, { method: init.method || 'GET', headers, lookup, agent: false, servername: net.isIP(u.hostname) ? undefined : u.hostname }, (res) => {
+    const req = lib.request(u, { method: init.method || 'GET', headers, lookup, agent: false, servername: net.isIP(u.hostname) ? undefined : u.hostname, ...(proxy ? { createConnection: tunnelTo(proxy, u) } : {}) }, (res) => {
       const st = res.statusCode;
       if ([301, 302, 303, 307, 308].includes(st) && res.headers.location && (init.redirect || 'follow') === 'follow') {
         res.resume();
         if (hops >= 5) return reject(new Error('redirect loop'));
         let next; try { next = new URL(res.headers.location, u).toString(); } catch (e) { return reject(e); }
-        return nodeRequest(next, init, signal, ips && net.isIP(new URL(next).hostname) ? null : ips, hops + 1).then(resolve, reject);
+        return nodeRequest(next, init, signal, ips && net.isIP(new URL(next).hostname) ? null : ips, hops + 1, proxy).then(resolve, reject);
       }
       let body = res;
       const enc = String(res.headers['content-encoding'] || '').toLowerCase();
@@ -147,6 +175,7 @@ async function runStrategy(strat, url, init, signal, ctx) {
   const u = new URL(url);
   // مباشر = fetch العادي (اتصالات مُعاد استخدامها) مثل ما كان قبل الطبقة — الاتصال المخصص يُستخدم لـ DNS الدول بس
   if (strat === 'direct') return nativeFetch(url, { headers: init.headers, method: init.method, redirect: init.redirect || 'follow', signal });
+  if (strat === 'proxy') return nodeRequest(url, init, signal, null, 0, PROXY);
   if (strat.startsWith('ecs:')) {
     if (net.isIP(u.hostname)) { const e = new Error('ip-literal'); e.skip = true; throw e; }
     const ips = await ecsIps(u.hostname, strat.slice(4));
