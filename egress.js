@@ -15,7 +15,7 @@
 //   EGRESS_HOPS=https://xxxx.trycloudflare.com   رابط/روابط hop-server (مفصولة بفاصلة)
 //   EGRESS_HOPS=gist:<GIST_ID>   الأفضل: hop-agent.js على جوالك ينشر رابط نفقه الحالي بـ Gist، والأكشن يقرأه تلقائي (ما تحدّث سر لما يتغير)
 //   HOP_KEY=...               مفتاح سري نفسه في الأكشن وفي hop-server
-//   EGRESS_COUNTRIES=SA,AE,…  الدول وترتيبها (الافتراضي: SA,AE,KW,QA,BH,OM,EG,JO)
+//   EGRESS_COUNTRIES=SA,AE,…  الدول وترتيبها (الافتراضي: SA,AE,KW,QA,BH,OM,EG,JO,TR)
 //   EGRESS_SUBNETS_SA=a/24,…  استبدال شبكات دولة (نفس الصيغة لباقي الدول)
 //   EGRESS_STAGGER_MS=1500  EGRESS_TIMEOUT_MS=30000  EGRESS_TTL_MS=900000  EGRESS_BAD=401,403,429,451,5xx
 const dns = require('dns');
@@ -45,8 +45,9 @@ const SUBNETS = {
   OM: ['5.32.0.0/24', '94.200.0.0/24'],
   EG: ['41.234.0.0/24', '156.160.0.0/24'],
   JO: ['176.29.0.0/24', '37.123.0.0/24'],
+  TR: ['88.230.0.0/24', '78.180.0.0/24', '85.105.0.0/24'], // تركيا: نطاقات تورك تيليكوم (مو متأكد منها 100%، عدّلها بـ EGRESS_SUBNETS_TR لو ما اشتغلت)
 };
-const COUNTRIES = (process.env.EGRESS_COUNTRIES || 'SA,AE,KW,QA,BH,OM,EG,JO').split(',').map((x) => x.trim().toUpperCase()).filter((c) => c);
+const COUNTRIES = (process.env.EGRESS_COUNTRIES || 'SA,AE,KW,QA,BH,OM,EG,JO,TR').split(',').map((x) => x.trim().toUpperCase()).filter((c) => c);
 const subnetsOf = (cc) => { const e = (process.env['EGRESS_SUBNETS_' + cc] || '').split(',').map((x) => x.trim()).filter(Boolean); return e.length ? e : SUBNETS[cc] || []; };
 const HOP_KEY = process.env.HOP_KEY || '';
 const HOP_ENTRIES = (process.env.EGRESS_HOPS || '').split(',').map((x) => x.trim()).filter(Boolean);
