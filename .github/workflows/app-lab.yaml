@@ -90,6 +90,7 @@ jobs:
         env:
           PROXY_IP: ${{ inputs.proxy_ip }}
           PROXY_PORT: ${{ inputs.proxy_port }}
+          PROXY_AUTH: ${{ secrets.PROXY_AUTH }}
           SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -98,7 +99,7 @@ jobs:
           if ! [[ "$PROXY_IP" =~ ^[A-Za-z0-9._-]+$ ]] || ! [[ "$PORT" =~ ^[0-9]{1,5}$ ]]; then
             echo "::warning::آي بي أو بورت غير صحيح، أتخطى التثبيت التلقائي"; exit 0
           fi
-          probe() { curl -s -o /dev/null -m 15 -w '%{http_code}' -x "http://$PROXY_IP:$PORT" https://api.ipify.org || true; }
+          probe() { curl -s -o /dev/null -m 15 -w '%{http_code}' ${PROXY_AUTH:+-U "$PROXY_AUTH"} -x "http://$PROXY_IP:$PORT" https://api.ipify.org || true; }
           if [ "$(probe)" = "200" ]; then
             echo "✅ البروكسي شغّال على السيرفر، ما يحتاج تثبيت"; exit 0
           fi
@@ -156,11 +157,14 @@ jobs:
           API_KEY: ${{ secrets.API_KEY }}
           PROXY_IP: ${{ inputs.proxy_ip }}
           PROXY_PORT: ${{ inputs.proxy_port }}
+          PROXY_AUTH: ${{ secrets.PROXY_AUTH }}
           PROXY_COUNTRY: ${{ inputs.proxy_country }}
           TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           UPSTREAM=""
+          AUTH=""   # كلمة السر للآي بي اليدوي فقط، ما تنرسل لبروكسي عام
+          if [ -n "$PROXY_IP" ]; then AUTH="$PROXY_AUTH"; fi
           INSECURE="--set ssl_insecure=true"
           if [ -z "$PROXY_IP$PROXY_PORT" ] && [ -n "$PROXY_COUNTRY" ] && [ "$PROXY_COUNTRY" != "بدون" ]; then
             CC="${PROXY_COUNTRY%% *}"
@@ -180,15 +184,23 @@ jobs:
               echo "::error::آي بي أو بورت البروكسي غير صحيح ($PROXY_IP:$PROXY_PORT)"; exit 1
             fi
             # فحص البروكسي قبل ما نبدأ
-            CODE=$(curl -s -o /dev/null -m 20 -w '%{http_code}' -x "http://$PROXY_IP:$PROXY_PORT" https://api.ipify.org || true)
+            CODE=$(curl -s -o /dev/null -m 20 -w '%{http_code}' ${AUTH:+-U "$AUTH"} -x "http://$PROXY_IP:$PROXY_PORT" https://api.ipify.org || true)
             if [ "$CODE" != "200" ]; then
               curl -s -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" -d chat_id="${TG_CHAT}" \
                 --data-urlencode "text=❌ App Lab: البروكسي $PROXY_IP:$PROXY_PORT ما رد (كود $CODE)." >/dev/null || true
               echo "::error::البروكسي $PROXY_IP:$PROXY_PORT ما يشتغل (كود $CODE)"; exit 1
             fi
-            echo "البروكسي يشتغل، الآي بي الظاهر: $(curl -s -m 20 -x "http://$PROXY_IP:$PROXY_PORT" https://api.ipify.org)"
+            echo "البروكسي يشتغل، الآي بي الظاهر: $(curl -s -m 20 ${AUTH:+-U "$AUTH"} -x "http://$PROXY_IP:$PROXY_PORT" https://api.ipify.org)"
             UPSTREAM="--mode upstream:http://$PROXY_IP:$PROXY_PORT"
+            if [ -n "$AUTH" ]; then UPSTREAM="$UPSTREAM --set upstream_auth=$AUTH"; fi
             echo "$PROXY_IP:$PROXY_PORT" > /tmp/lab/proxy.txt
+            # كروم ما يقبل كلمة سر في --proxy-server، فنمرره عبر وسيط محلي بدون فك تشفير
+            if [ -n "$AUTH" ]; then
+              nohup "$HOME/mitm/bin/mitmdump" --listen-host 127.0.0.1 --listen-port 8081 \
+                --mode "upstream:http://$PROXY_IP:$PROXY_PORT" --set upstream_auth="$AUTH" \
+                --ignore-hosts '.*' > /tmp/lab/forward.log 2>&1 &
+              echo "127.0.0.1:8081" > /tmp/lab/proxy.txt
+            fi
           fi
           nohup Xvfb :99 -screen 0 720x1280x24 > /tmp/lab/xvfb.log 2>&1 &
           sleep 2
