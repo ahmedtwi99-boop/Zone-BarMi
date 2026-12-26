@@ -42,6 +42,20 @@ function trimLiveDelay(text, delaySec) {
 
 // ref (اختياري): Referer/Origin مخصص يُرسل للمصدر (بعض المصادر ترفض بدون موقع معيّن) — يتكرر على كل رابط مُعاد كتابته
 const SEG_RE = /\.(ts|m4s|mp4|m4a|m4v|aac|ac3|ec3|cmfv|cmfa|webm|mp3)$/i;   // مقاطع الوسائط فقط (القوائم والمفاتيح تبقى على السيرفر)
+// Xtream: رابط الجودة المباشر (.ts أو بدون امتداد) ما يشتغل كجودة HLS، نحوّله لنسخة m3u8
+function xtreamHls(text) {
+  if (!text.includes('#EXT-X-STREAM-INF')) return text;
+  let variant = false;
+  return text.split('\n').map((line) => {
+    const t = line.trim();
+    if (t.startsWith('#EXT-X-STREAM-INF')) { variant = true; return line; }
+    if (!variant || !t || t.startsWith('#')) return line;
+    variant = false;
+    const m = /^(https?:\/\/[^\/]+)(?:\/live)?\/([^\/]+)\/([^\/]+)\/(\d+)(?:\.ts)?$/i.exec(t);
+    return m ? `${m[1]}/live/${m[2]}/${m[3]}/${m[4]}.m3u8` : line;
+  }).join('\n');
+}
+
 async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direct = false) {
   const dq = (delaySec > 0 ? `&delay=${delaySec}` : "") + (ref ? `&ref=${encodeURIComponent(ref)}` : "") + (direct ? "&d=1" : "");
   let upstream;
@@ -58,6 +72,10 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direc
     return new Response(`تعذّر الوصول للمصدر: ${e}`, { status: 502, headers: CORS_HEADERS });
   }
 
+  // Xtream وأمثاله يرفضون متصفح/Referer غريب: نعيد المحاولة كمشغّل VLC
+  if (upstream.status === 401 || upstream.status === 403) {
+    try { upstream = await (globalThis.__upFetch || fetch)(targetUrl.toString(), { headers: { "User-Agent": "VLC/3.0.20 LibVLC/3.0.20" }, redirect: "follow" }); } catch (_e) {}
+  }
   if (!upstream.ok) {
     return new Response(`المصدر رجّع خطأ: ${upstream.status}`, {
       status: upstream.status,
@@ -90,7 +108,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direc
     const combined = new Uint8Array(totalLen);
     let offset = 0;
     for (const c of chunks) { combined.set(c, offset); offset += c.length; }
-    const text = trimLiveDelay(new TextDecoder("utf-8").decode(combined), delaySec);
+    const text = xtreamHls(trimLiveDelay(new TextDecoder("utf-8").decode(combined), delaySec));
 
     const rewritten = text
       .split("\n")
@@ -101,7 +119,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direc
           // أسطر الوصف (مثل EXT-X-KEY لمفاتيح التشفير) قد تحمل رابطًا داخل URI="..."
           return line.replace(/URI="([^"]+)"/i, (_m, uri) => {
             try {
-              const abs = new URL(uri, targetUrl).toString();
+              const abs = new URL(uri, upstream.url || targetUrl).toString();
               if (direct && SEG_RE.test(new URL(abs).pathname)) return `URI="${abs}"`;
               return `URI="${relayBase}?url=${encodeURIComponent(abs)}${dq}"`;
             } catch {
@@ -111,7 +129,7 @@ async function proxyResource(targetUrl, relayBase, delaySec = 0, ref = "", direc
         }
         // سطر رابط عادي (قائمة جودة فرعية أو مقطع .ts) — يتحوّل لرابط مطلق ثم يمر بنفس الـWorker
         try {
-          const abs = new URL(trimmed, targetUrl).toString();
+          const abs = new URL(trimmed, upstream.url || targetUrl).toString();
           if (direct && SEG_RE.test(new URL(abs).pathname)) return abs;   // المقطع مباشرة من المصدر
           return `${relayBase}?url=${encodeURIComponent(abs)}${dq}`;
         } catch {
@@ -189,6 +207,7 @@ const hdrVariants = (u) => {
     { 'User-Agent': ua, 'Referer': u.r, 'Origin': u.og || new URL(u.r).origin },
     { 'User-Agent': ua, 'Referer': u.o + '/', 'Origin': u.o },
     { 'User-Agent': ua },
+    { 'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20' },
   ];
 };
 
@@ -244,6 +263,7 @@ async function passThrough(req, reqUrl, path) {
   for (const u of cands) {
     const target = new URL('/' + path + (qs ? '?' + qs : ''), u.o);
     const vs = hdrVariants(u);
+    if (gen && /^live\/[^/]+\/[^/]+\/\d+\.m3u8$/.test(path)) vs.unshift(vs.pop());   // Xtream: نبدأ بـ VLC
     const order = pk && pk.o === u.o ? [vs[pk.v], ...vs.filter((_, k) => k !== pk.v)] : vs;
     for (const h0 of order) {
       const h = { ...h0 }; if (range) h['Range'] = range;
@@ -287,11 +307,11 @@ async function passThrough(req, reqUrl, path) {
       if (r.done) break;
       chunks.push(r.value);
     }
-    const text = new TextDecoder().decode(await new Blob(chunks).arrayBuffer());
+    const text = xtreamHls(new TextDecoder().decode(await new Blob(chunks).arrayBuffer()));
     let outText = text;
     if (direct) {
       // القوائم والمفاتيح ترجع لهنا (مع d=1)، والمقاطع تروح للمصدر مباشرة (\u0001 يحميها من استبدال الدومين)
-      let baseUrl; try { baseUrl = new URL('/' + path + (qs ? '?' + qs : ''), hit.o); } catch (_e) { baseUrl = null; }
+      let baseUrl; try { baseUrl = new URL(up.url || new URL('/' + path + (qs ? '?' + qs : ''), hit.o)); } catch (_e) { baseUrl = null; }
       const conv = (uri) => {
         try {
           const a = new URL(uri, baseUrl);
@@ -309,6 +329,17 @@ async function passThrough(req, reqUrl, path) {
       }).join('\n');
     }
     if (gen) {
+      // لو المصدر حوّلنا (redirect) فالروابط النسبية تنحسب من العنوان النهائي
+      const asked = new URL('/' + path + (qs ? '?' + qs : ''), hit.o).href;
+      if (up.url && up.url !== asked) {
+        const abs = (x) => { if (x.includes('\u0001')) return x; try { return new URL(x, up.url).href; } catch (_e) { return x; } };
+        outText = outText.split('\n').map((line) => {
+          const t = line.trim();
+          if (!t) return line;
+          if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/i, (_m, x) => `URI="${abs(x)}"`);
+          return abs(t);
+        }).join('\n');
+      }
       // الوضع العام: أي رابط كامل داخل القائمة (حتى لو على دومين ثاني/CDN) يمر من هنا بنفس الصيغة
       outText = outText.replace(/https?:\/\/[^\s"']+/g, (m) => {
         try { const a = new URL(m); return reqUrl.origin + '/' + (a.protocol === 'http:' ? 'uh' : 'u') + '/' + a.host + a.pathname + a.search; } catch (_e) { return m; }
