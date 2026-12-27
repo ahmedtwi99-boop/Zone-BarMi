@@ -1560,6 +1560,12 @@ app.post('/api/relay/upstream', requireApiKey, (req, res) => {
   const uaIn = String((req.body && req.body.hdrUA) || '').trim();
   if (uaIn && (uaIn.length > 300 || /[\u0000-\u001f\u007f]/.test(uaIn))) return res.status(400).json({ error: 'User-Agent غير صالح (سطر واحد، أقل من 300 حرف)' });
   const uas = (globalThis.__relayUpsUA = globalThis.__relayUpsUA || new Map());
+  // Cookie مخصص للمصدر (اختياري): ينرسل لنفس دومين المصدر فقط
+  const ckIn = String((req.body && req.body.hdrCookie) || '').trim().replace(/^cookie\s*:\s*/i, '');
+  if (ckIn.length > 4000 || !/^[\x20-\x7e]*$/.test(ckIn)) return res.status(400).json({ error: 'Cookie غير صالح (سطر واحد، حروف إنجليزية، أقل من 4000 حرف)' });
+  const cks = (globalThis.__relayUpsCookie = globalThis.__relayUpsCookie || new Map());
+  if ((cks.get(o) || '') !== ckIn && globalThis.__upCk) globalThis.__upCk.clear();   // كوكي جديد: ننسى القديم المحفوظ
+  if (ckIn) cks.set(o, ckIn); else cks.delete(o);
   if (og) ogs.set(o, og); else ogs.delete(o);
   if (uaIn) uas.set(o, uaIn); else uas.delete(o);
   relayUps.set(o, r);
