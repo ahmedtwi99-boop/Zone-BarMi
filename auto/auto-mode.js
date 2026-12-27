@@ -50,7 +50,7 @@ function mount(app) {
       version: 1, at: now,
       relayNames: [...relayNames().entries()].filter(([, v]) => v && v.exp > now).map(([id, v]) => ({ id, v })),
       relayUps: [...relayUps().entries()],
-      relayUpsHdr: [...relayUps().keys()].map((o) => [o, { og: (globalThis.__relayUpsOrigin && globalThis.__relayUpsOrigin.get(o)) || '', ua: (globalThis.__relayUpsUA && globalThis.__relayUpsUA.get(o)) || '' }]).filter(([, h]) => h.og || h.ua),   // Origin وUser-Agent المخصصين لكل مصدر
+      relayUpsHdr: [...relayUps().keys()].map((o) => [o, { og: (globalThis.__relayUpsOrigin && globalThis.__relayUpsOrigin.get(o)) || '', ua: (globalThis.__relayUpsUA && globalThis.__relayUpsUA.get(o)) || '', ck: (globalThis.__relayUpsCookie && globalThis.__relayUpsCookie.get(o)) || '' }]).filter(([, h]) => h.og || h.ua || h.ck),   // Origin وUser-Agent المخصصين لكل مصدر
       decode: [...decodeJobs().values()].filter((j) => !j.stopped).map((j) => ({ id: j.id, url: jobUrl(j), qualities: j.wanted, ref: j.ref || '', path: jobPath(j) })),
       pointers: [...st.pointers.entries()].map(([name, p]) => ({ name, path: p.path, src: p.src })),
     };
@@ -70,6 +70,7 @@ function mount(app) {
       if (!h) continue;
       if (h.og) (globalThis.__relayUpsOrigin = globalThis.__relayUpsOrigin || new Map()).set(o, h.og);
       if (h.ua) (globalThis.__relayUpsUA = globalThis.__relayUpsUA || new Map()).set(o, h.ua);
+      if (h.ck) (globalThis.__relayUpsCookie = globalThis.__relayUpsCookie || new Map()).set(o, h.ck);
     }
     for (const d of (s.decode || [])) {
       const cur = decodeJobs().get(d.id);
