@@ -513,6 +513,8 @@
       <input id="rlOrigin" dir="ltr" placeholder="https://live.example.com">
       <label class="f">User-Agent — اختياري، لو تركته فاضي يستخدم الافتراضي (كروم جوال)</label>
       <input id="rlUA" dir="ltr" list="uaList" placeholder="Mozilla/5.0 (Linux; Android 13) ... أو VLC/3.0.20 LibVLC/3.0.20">
+      <label class="f">Cookie — اختياري (ينرسل للمصدر، مع GitHub فقط)</label>
+      <input id="rlCookie" dir="ltr" autocomplete="off" spellcheck="false" placeholder="name=value; name2=value2">
     </details>
 
     <button onclick="rlCreate(this)">إنشاء الرابط</button>
@@ -862,6 +864,8 @@ const rlOriginInput = document.getElementById('rlOrigin');
 rlOriginInput.value = localStorage.getItem('zbm_rl_origin') || '';
 const rlUAInput = document.getElementById('rlUA');
 rlUAInput.value = localStorage.getItem('zbm_rl_ua') || '';
+const rlCookieInput = document.getElementById('rlCookie');
+rlCookieInput.value = localStorage.getItem('zbm_rl_cookie') || '';
 document.getElementById('rlPw').value = localStorage.getItem('zbm_rl_pw') || '';
 const rlHostSel = document.getElementById('rlHost');
 rlHostSel.value = ['gh', 'short'].includes(localStorage.getItem('zbm_rl_host')) ? localStorage.getItem('zbm_rl_host') : 'vercel';
@@ -958,12 +962,13 @@ async function rlRenewOp(name, btn){
     const J = (o) => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
     let link = base + old.pathname + old.search + old.hash, note = '';
     try {
+      if (src && src.url && src.hdrCookie && old.pathname.startsWith('/live/')) await apiCall('/api/relay/upstream', J({ origin: new URL(src.url).origin, ref: src.ref || '', hdrOrigin: src.hdrOrigin || '', hdrUA: src.hdrUA || '', hdrCookie: src.hdrCookie }));
       if (/^\/live\/[a-z0-9_-]+\//i.test(old.pathname) && op.host === 'short') {
         if (!src || !src.url) note = ' (ما عندي المصدر محفوظ — اصنعه من جديد مرة وحدة)';
         else link = base + (await apiCall('/api/relay/name', J({ name, url: src.url }))).data.path;
       } else if (old.pathname.startsWith('/u/')) {
         if (!src || !src.url) note = ' (ما عندي المصدر محفوظ — اصنعه من جديد مرة وحدة)';
-        else await apiCall('/api/relay/upstream', J({ origin: new URL(src.url).origin, ref: src.ref || '', hdrOrigin: src.hdrOrigin || '', hdrUA: src.hdrUA || '' }));
+        else await apiCall('/api/relay/upstream', J({ origin: new URL(src.url).origin, ref: src.ref || '', hdrOrigin: src.hdrOrigin || '', hdrUA: src.hdrUA || '', hdrCookie: src.hdrCookie || '' }));
       }
     } catch (e) { return done('❌ تعذر إعادة التسجيل: ' + e.message); }
     if (link === op.link && !note) return done('ℹ️ نفس الأكشن، ما احتاج تجديد');
@@ -1121,6 +1126,9 @@ async function rlCreate(btn){
   if (/[\r\n]/.test(rlUAInput.value)) return showResult(false, 'الـ User-Agent لازم يكون سطر واحد');
   if (rlUAInput.value.trim().length > 300) return showResult(false, 'الـ User-Agent طويل (أقصى شي 300 حرف)');
   localStorage.setItem('zbm_rl_ua', rlUAInput.value.trim());
+  const cookie = rlCookieInput.value.trim().replace(/^cookie\s*:\s*/i, '');
+  if (cookie.length > 4000 || !/^[\x20-\x7e]*$/.test(cookie)) return showResult(false, 'الـ Cookie غير صالح (سطر واحد، حروف إنجليزية، أقصى شي 4000 حرف)');
+  localStorage.setItem('zbm_rl_cookie', cookie);
   const keys = document.getElementById('rlKeys').value.split(/[\r\n,;]+/).map(x => x.trim()).filter(Boolean);
   const isMpd = keys.length > 0 || /\.mpd(\?|$)/i.test(url);
   let base;
@@ -1160,12 +1168,12 @@ async function rlCreate(btn){
   }
   let shortNote = '';
   const isSm = u.origin === 'https://smarter.majedcss.site' && u.pathname.startsWith('/live/');
-  if (isSm) {
+  if (isSm && (!cookie || rlHostSel.value === 'vercel')) {
     link = base + u.pathname + u.search;
   } else if (rlHostSel.value !== 'vercel') {
     // تمرير: سجّل المصدر مع الـReferer على السيرفر، والرابط = نفس المسار بدومينك فقط
     try {
-      await apiCall('/api/relay/upstream', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: u.origin, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim() }) });
+      await apiCall('/api/relay/upstream', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: u.origin, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim(), hdrCookie: cookie }) });
     } catch (e) { return showResult(false, 'تعذر تسجيل المصدر: ' + e.message); }
     link = base + (u.pathname.startsWith('/live/') ? '' : '/u/' + u.host) + u.pathname + u.search;
   } else {
@@ -1179,8 +1187,9 @@ async function rlCreate(btn){
     } catch (e) { shortNote = '⚠️ ما اشتغل الاسم القصير (' + e.message + ') — هذا الرابط العادي. '; }
   }
   document.getElementById('rlLink').textContent = link;
-  rlSaveOp(name, rlHostSel.value, link, { url, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim(), keys: [], hop: false, mpd: false });
+  rlSaveOp(name, rlHostSel.value, link, { url, ref, hdrOrigin: rlOriginInput.value.trim(), hdrUA: rlUAInput.value.trim(), hdrCookie: cookie, keys: [], hop: false, mpd: false });
   document.getElementById('rlOut').style.display = 'block';
+  if (cookie && rlHostSel.value === 'vercel') shortNote = '⚠️ الـ Cookie ما ينرسل مع Vercel — ';
   msg.textContent = shortNote + 'اضغط "اختبار" تتأكد إنه يشتغل، ثم "نسخ".';
 }
 function rlCopy(){
