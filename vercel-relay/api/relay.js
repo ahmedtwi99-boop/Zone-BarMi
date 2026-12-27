@@ -248,7 +248,7 @@ async function passThrough(req, reqUrl, path) {
   const range = req.headers.get('range');
   const picks = (globalThis.__upPick = globalThis.__upPick || new Map());
   const chKey = (gen ? gen.host + '/' : '') + path.split('/').slice(0, 2).join('/');   // live/<قناة>
-  const regs = globalThis.__relayUps ? [...globalThis.__relayUps].map(([o, r]) => ({ o, r, og: (globalThis.__relayUpsOrigin && globalThis.__relayUpsOrigin.get(o)) || '', ua: (globalThis.__relayUpsUA && globalThis.__relayUpsUA.get(o)) || '' })) : [];   // مصادر سجّلتها اللوحة (مع Referer كل مصدر)
+  const regs = globalThis.__relayUps ? [...globalThis.__relayUps].map(([o, r]) => ({ o, r, og: (globalThis.__relayUpsOrigin && globalThis.__relayUpsOrigin.get(o)) || '', ua: (globalThis.__relayUpsUA && globalThis.__relayUpsUA.get(o)) || '', ck: (globalThis.__relayUpsCookie && globalThis.__relayUpsCookie.get(o)) || '' })) : [];   // مصادر سجّلتها اللوحة (مع Referer كل مصدر)
   const all = [...regs, ...UPSTREAMS.filter((u) => !regs.some((x) => x.o === u.o))];
   const known = (o) => all.find((u) => u.o === o) || { o, r: o + '/' };
   const cands = gen ? [known(gen.sch + '://' + gen.host)] : alias && alias.o ? [known(alias.o)] : all.slice();
@@ -267,7 +267,9 @@ async function passThrough(req, reqUrl, path) {
     const order = pk && pk.o === u.o ? [vs[pk.v], ...vs.filter((_, k) => k !== pk.v)] : vs;
     for (const h0 of order) {
       const h = { ...h0 }; if (range) h['Range'] = range;
-      if (jar.get(chKey)) h['Cookie'] = jar.get(chKey);   // كوكي المصدر (لو القائمة تعطيه والمقاطع تشترطه)
+      // كوكي المصدر (لو القائمة تعطيه والمقاطع تشترطه) + الكوكي اللي كتبته باللوحة (المصدر يحدّثه لو رجّع نفس الاسم)
+      const ck = new Map([u.ck, jar.get(chKey)].filter(Boolean).join(';').split(';').map((x) => x.trim()).filter(Boolean).map((x) => [x.split('=')[0], x]));
+      if (ck.size) h['Cookie'] = [...ck.values()].join('; ');
       let r;
       try { r = await (globalThis.__upFetch || fetch)(target.toString(), { headers: h, redirect: 'follow' }); }
       catch (e) { lastErr = e; continue outer; }
